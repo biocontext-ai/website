@@ -16,9 +16,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { useToast } from "@/hooks/use-toast"
 import { ChevronLeft, ChevronRight, Loader2, Search, Shield, ShieldOff, Trash2, User, X } from "lucide-react"
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 
 interface User {
   id: string
@@ -55,7 +55,6 @@ export default function UserList() {
     totalUsers: 0,
     totalPages: 0,
   })
-  const { toast } = useToast()
 
   // Debounce search query
   useEffect(() => {
@@ -89,11 +88,7 @@ export default function UserList() {
       setUsers(data.users)
       setPagination(data.pagination)
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to fetch users",
-        variant: "destructive",
-      })
+      toast.error("Could not load the users")
     } finally {
       setLoading(false)
     }
@@ -103,7 +98,7 @@ export default function UserList() {
   useEffect(() => {
     if (debouncedSearchQuery !== searchQuery) return
     setPagination((prev) => ({ ...prev, page: 1 }))
-    fetchUsers(1)
+    void fetchUsers(1)
   }, [debouncedSearchQuery]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleBlockUser = async (userId: string, action: "block" | "unblock") => {
@@ -122,19 +117,11 @@ export default function UserList() {
         throw new Error(errorData.error || "Failed to update user status")
       }
 
-      toast({
-        title: "Success",
-        description: `User ${action}ed successfully`,
-      })
+      toast.success(`User ${action}ed`)
 
-      // Refresh users list
       await fetchUsers(pagination.page)
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to update user status",
-        variant: "destructive",
-      })
+      toast.error("Could not update the user", { description: error instanceof Error ? error.message : undefined })
     } finally {
       setActionLoading(null)
     }
@@ -152,26 +139,18 @@ export default function UserList() {
         throw new Error(errorData.error || "Failed to delete user")
       }
 
-      toast({
-        title: "Success",
-        description: "User deleted successfully",
-      })
+      toast.success("User deleted")
 
-      // Refresh users list
       await fetchUsers(pagination.page)
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to delete user",
-        variant: "destructive",
-      })
+      toast.error("Could not delete the user", { description: error instanceof Error ? error.message : undefined })
     } finally {
       setActionLoading(null)
     }
   }
 
   useEffect(() => {
-    fetchUsers()
+    void fetchUsers()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) {
@@ -191,19 +170,19 @@ export default function UserList() {
 
       {/* Search Input */}
       <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transform" />
         <Input
           placeholder="Search by name or email..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-10 pr-10"
+          className="pr-10 pl-10"
         />
         {searchQuery && (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setSearchQuery("")}
-            className="absolute right-1 top-1/2 transform -translate-y-1/2 h-8 w-8 p-0 hover:bg-muted"
+            className="hover:bg-muted absolute top-1/2 right-1 h-8 w-8 -translate-y-1/2 transform p-0"
           >
             <X className="h-4 w-4" />
           </Button>
@@ -212,7 +191,7 @@ export default function UserList() {
 
       {/* Search Results Info */}
       {debouncedSearchQuery && (
-        <div className="text-sm text-muted-foreground">
+        <div className="text-muted-foreground text-sm">
           {pagination.totalUsers > 0
             ? `Found ${pagination.totalUsers} user${pagination.totalUsers === 1 ? "" : "s"} matching "${debouncedSearchQuery}"`
             : `No users found matching "${debouncedSearchQuery}"`}
@@ -233,7 +212,7 @@ export default function UserList() {
                   </Avatar>
                   <div>
                     <CardTitle className="text-lg">{user.name || "No name"}</CardTitle>
-                    <p className="text-sm text-muted-foreground">{user.email}</p>
+                    <p className="text-muted-foreground text-sm">{user.email}</p>
                   </div>
                 </div>
                 <div className="flex items-center space-x-2">
@@ -243,7 +222,7 @@ export default function UserList() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+              <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
                 <div>
                   <p className="font-medium">Reviews</p>
                   <p className="text-muted-foreground">{user._count.reviews}</p>
@@ -262,7 +241,7 @@ export default function UserList() {
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2 mt-4">
+              <div className="mt-4 flex items-center space-x-2">
                 {user.status === "ACTIVE" ? (
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
@@ -285,10 +264,7 @@ export default function UserList() {
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() => handleBlockUser(user.id, "block")}
-                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
+                        <AlertDialogAction onClick={() => handleBlockUser(user.id, "block")} variant="destructive">
                           Block User
                         </AlertDialogAction>
                       </AlertDialogFooter>
@@ -331,10 +307,7 @@ export default function UserList() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={() => handleDeleteUser(user.id)}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                      >
+                      <AlertDialogAction onClick={() => handleDeleteUser(user.id)} variant="destructive">
                         Delete User
                       </AlertDialogAction>
                     </AlertDialogFooter>
@@ -350,7 +323,7 @@ export default function UserList() {
         <Card>
           <CardContent className="flex items-center justify-center py-8">
             <div className="text-center">
-              <User className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+              <User className="text-muted-foreground mx-auto mb-4 h-12 w-12" />
               <h3 className="text-lg font-medium">No users found</h3>
               <p className="text-muted-foreground">There are no users in the system yet.</p>
             </div>
@@ -361,7 +334,7 @@ export default function UserList() {
       {/* Pagination Controls */}
       {pagination.totalPages > 1 && (
         <div className="flex items-center justify-between">
-          <div className="text-sm text-muted-foreground">
+          <div className="text-muted-foreground text-sm">
             Showing {(pagination.page - 1) * pagination.pageSize + 1} to{" "}
             {Math.min(pagination.page * pagination.pageSize, pagination.totalUsers)} of {pagination.totalUsers} users
           </div>
@@ -395,7 +368,7 @@ export default function UserList() {
                     size="sm"
                     onClick={() => fetchUsers(pageNum)}
                     disabled={loading}
-                    className="w-8 h-8 p-0"
+                    className="h-8 w-8 p-0"
                   >
                     {pageNum}
                   </Button>

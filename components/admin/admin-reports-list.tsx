@@ -1,9 +1,9 @@
 "use client"
 
-import { useToast } from "@/hooks/use-toast"
 import { CheckCircle, Loader2, Trash2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,7 +44,6 @@ export default function AdminReportsList() {
   const [reports, setReports] = useState<ReportWithDetails[]>([])
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
-  const { toast } = useToast()
   const router = useRouter()
 
   const fetchReports = async () => {
@@ -57,11 +56,7 @@ export default function AdminReportsList() {
 
       setReports(data.reports || [])
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to fetch reports.",
-        variant: "destructive",
-      })
+      toast.error("Could not load the reports", { description: error instanceof Error ? error.message : undefined })
       setReports([])
     } finally {
       setLoading(false)
@@ -69,7 +64,7 @@ export default function AdminReportsList() {
   }
 
   useEffect(() => {
-    fetchReports()
+    void fetchReports()
   }, [])
 
   const handleDismissReport = async (reportId: string) => {
@@ -83,19 +78,11 @@ export default function AdminReportsList() {
         throw new Error("Failed to dismiss report")
       }
 
-      toast({
-        title: "Success",
-        description: "Report dismissed successfully",
-      })
+      toast.success("Report dismissed")
 
-      // Refresh the reports list
       await fetchReports()
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to dismiss report",
-        variant: "destructive",
-      })
+      toast.error("Could not dismiss the report", { description: error instanceof Error ? error.message : undefined })
     } finally {
       setActionLoading(null)
     }
@@ -112,19 +99,11 @@ export default function AdminReportsList() {
         throw new Error("Failed to delete server")
       }
 
-      toast({
-        title: "Success",
-        description: `Server "${serverName}" deleted successfully`,
-      })
+      toast.success(`${serverName} deleted`)
 
-      // Refresh the reports list
       await fetchReports()
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to delete server",
-        variant: "destructive",
-      })
+      toast.error("Could not delete the server", { description: error instanceof Error ? error.message : undefined })
     } finally {
       setActionLoading(null)
     }
@@ -140,7 +119,7 @@ export default function AdminReportsList() {
 
   if (reports.length === 0) {
     return (
-      <div className="text-center py-8">
+      <div className="py-8 text-center">
         <p className="text-muted-foreground">No reports found.</p>
       </div>
     )
@@ -152,18 +131,18 @@ export default function AdminReportsList() {
         <Card key={report.id} className="border-l-4 border-l-yellow-500">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between">
-              <div className="flex items-start space-x-3 flex-1">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-muted-foreground">
+              <div className="flex flex-1 items-start space-x-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-muted-foreground text-sm">
                     For: <span className="font-medium">{report.mcpServer.name}</span>
                   </p>
-                  <p className="text-xs text-muted-foreground">{formatDate(report.createdAt)}</p>
+                  <p className="text-muted-foreground text-xs">{formatDate(report.createdAt)}</p>
                 </div>
               </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <h4 className="font-semibold text-lg">{report.reason}</h4>
+            <h4 className="text-lg font-semibold">{report.reason}</h4>
             <p className="text-muted-foreground leading-relaxed">{report.explanation}</p>
 
             <div className="flex gap-2 pt-4">
@@ -196,7 +175,7 @@ export default function AdminReportsList() {
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
                     <AlertDialogAction
                       onClick={() => handleDeleteServer(report.id, report.mcpServer.identifier, report.mcpServer.name)}
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      variant="destructive"
                     >
                       Delete Server
                     </AlertDialogAction>

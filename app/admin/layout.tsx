@@ -3,13 +3,22 @@ import { isUserAdmin } from "@/lib/auth"
 import { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
+import { Suspense } from "react"
 
 export const metadata: Metadata = {
-  title: "Admin Panel",
+  title: { default: "Admin", template: "%s | Admin | BioContextAI" },
   description: "Administrative tools and user management",
 }
 
-export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <AdminShell>{children}</AdminShell>
+    </Suspense>
+  )
+}
+
+async function AdminShell({ children }: { children: React.ReactNode }) {
   const session = await auth()
 
   // Check if user is authenticated
@@ -24,41 +33,41 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="bg-background min-h-screen">
       <div className="border-b">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <h1 className="text-2xl font-bold">Admin Panel</h1>
-              <div className="h-6 w-px bg-border" />
+              <div className="bg-border h-6 w-px" />
               <nav className="flex space-x-4">
                 <Link
                   href="/admin/user"
-                  className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
                 >
                   User Management
                 </Link>
                 <Link
                   href="/admin/reviews"
-                  className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
                 >
                   Review Management
                 </Link>
                 <Link
                   href="/admin/reports"
-                  className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
                 >
                   Reports
                 </Link>
                 <Link
                   href="/admin/stats"
-                  className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
                 >
                   Statistics
                 </Link>
               </nav>
             </div>
-            <div className="text-sm text-muted-foreground">Logged in as {session.user.name || session.user.email}</div>
+            <div className="text-muted-foreground text-sm">Logged in as {session.user.name || session.user.email}</div>
           </div>
         </div>
       </div>

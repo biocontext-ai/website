@@ -1,5 +1,6 @@
 import { getRequestContext, logger } from "@/lib/monitoring"
 import { NextRequest } from "next/server"
+import "server-only"
 
 /**
  * Security event types for logging and monitoring

@@ -1,23 +1,16 @@
 "use client"
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { MAX_MCP_SERVERS } from "@/lib/chat-schema"
 import { useChatStore } from "@/stores/chat"
-import { AlertTriangle, Check, Server } from "lucide-react"
+import { AlertTriangle, Check, Loader2, Server } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
+import { type FormEvent, useState } from "react"
 import { toast } from "sonner"
-import { useShallow } from "zustand/react/shallow"
 
 interface ImportMcpServerDialogProps {
   open: boolean
@@ -37,16 +30,11 @@ export default function ImportMcpServerDialog({
   const [isImporting, setIsImporting] = useState(false)
   const router = useRouter()
 
-  const mcpServers = useChatStore(useShallow((state) => state.mcpServers))
-  const addMcpServer = useChatStore(useShallow((state) => state.addMcpServer))
+  const mcpServers = useChatStore((state) => state.mcpServers)
+  const addMcpServer = useChatStore((state) => state.addMcpServer)
 
-  // Update fields when preset values change
-  useEffect(() => {
-    setServerName(presetName)
-    setServerUrl(presetUrl)
-  }, [presetName, presetUrl])
-
-  const handleImport = async () => {
+  const handleImport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     const trimmedName = serverName.trim()
     const trimmedUrl = serverUrl.trim()
 
@@ -55,7 +43,6 @@ export default function ImportMcpServerDialog({
       return
     }
 
-    // Basic URL validation
     try {
       new URL(trimmedUrl)
     } catch {
@@ -63,118 +50,97 @@ export default function ImportMcpServerDialog({
       return
     }
 
-    // Check for duplicate names
     if (mcpServers.some((server) => server.name === trimmedName)) {
       toast.error("A server with this name already exists in your configuration")
       return
     }
 
-    // Check for duplicate URLs
     if (mcpServers.some((server) => server.url === trimmedUrl)) {
       toast.error("This server URL is already configured")
+      return
+    }
+
+    if (mcpServers.length >= MAX_MCP_SERVERS) {
+      toast.error(`You can use at most ${MAX_MCP_SERVERS} MCP servers. Please remove one first.`)
       return
     }
 
     setIsImporting(true)
 
     try {
-      // Add server to store
+      const response = await fetch("/api/mcp/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: trimmedUrl }),
+      })
+      const validation: { valid?: boolean; reason?: string } = await response.json().catch(() => ({}))
+      if (!response.ok || !validation.valid) {
+        toast.error(validation.reason ?? "This server could not be verified. Please try again later.")
+        return
+      }
+
       addMcpServer({ name: trimmedName, url: trimmedUrl })
 
-      toast.success(`${trimmedName} has been added to your chat configuration`)
-
-      // Close dialog
+      toast.success(`Added ${trimmedName}`)
       onOpenChange(false)
 
-      // Navigate to chat
       router.push("/chat")
     } catch (error) {
       console.error("Error importing server:", error)
-      toast.error("Failed to import server")
+      toast.error("Could not add the server")
     } finally {
       setIsImporting(false)
     }
   }
 
-  const handleCancel = () => {
-    onOpenChange(false)
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px]">
+      <DialogContent className="sm:max-w-[600px]" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Server className="h-5 w-5" />
-            Import MCP Server to Chat
+            <Server className="size-5" aria-hidden="true" />
+            Add an MCP server to the chat
           </DialogTitle>
-          <DialogDescription>
-            Add this MCP server to your chat configuration to use it in conversations.
-          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* Security Warning */}
-          <Alert className="border-orange-200 bg-orange-50 dark:border-orange-800 dark:bg-orange-950">
-            <AlertTriangle className="size-4" />
-            <AlertTitle className="text-orange-800 dark:text-orange-200 font-semibold">Security Warning</AlertTitle>
-            <AlertDescription className="text-sm space-y-2 text-orange-900 dark:text-orange-300">
-              <div className="space-y-1">
-                <div>• Only import servers you trust completely</div>
-                <div>• This server will have access to your conversation data</div>
-                <div>• Custom servers may have different security and privacy standards</div>
-                <div>• Review the server&apos;s documentation and reputation before importing</div>
-              </div>
+        <form onSubmit={handleImport} className="space-y-4">
+          <Alert variant="warning">
+            <AlertTriangle />
+            <AlertDescription>
+              This server receives the tool requests from your conversations, which can include parts of your messages.
+              Only add servers whose maintainers you trust.
             </AlertDescription>
           </Alert>
 
-          {/* Server Details */}
-          <div className="space-y-3">
-            <div>
-              <Label htmlFor="import-server-name">Server Name</Label>
-              <Input
-                id="import-server-name"
-                value={serverName}
-                onChange={(e) => setServerName(e.target.value)}
-                placeholder="e.g., My MCP Server"
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <Label htmlFor="import-server-url">Server URL</Label>
-              <Input
-                id="import-server-url"
-                value={serverUrl}
-                onChange={(e) => setServerUrl(e.target.value)}
-                placeholder="e.g., https://example.com/mcp"
-                className="mt-1"
-              />
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="import-server-name">Name</Label>
+            <Input
+              id="import-server-name"
+              value={serverName}
+              onChange={(e) => setServerName(e.target.value)}
+              placeholder="e.g., My MCP Server"
+            />
           </div>
-        </div>
+          <div className="space-y-2">
+            <Label htmlFor="import-server-url">URL</Label>
+            <Input
+              id="import-server-url"
+              value={serverUrl}
+              onChange={(e) => setServerUrl(e.target.value)}
+              placeholder="e.g., https://example.com/mcp"
+            />
+          </div>
 
-        <DialogFooter className="flex gap-2">
-          <Button variant="outline" onClick={handleCancel} disabled={isImporting}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleImport}
-            disabled={!serverName.trim() || !serverUrl.trim() || isImporting}
-            className="flex items-center gap-2"
-          >
-            {isImporting ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
-                Importing...
-              </>
-            ) : (
-              <>
-                <Check className="h-4 w-4" />
-                Import Server
-              </>
-            )}
-          </Button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isImporting}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!serverName.trim() || !serverUrl.trim() || isImporting}>
+              {isImporting ? <Loader2 className="animate-spin" /> : <Check />}
+              {isImporting ? "Adding…" : "Add server"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   )

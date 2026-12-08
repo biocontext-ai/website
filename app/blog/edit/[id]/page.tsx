@@ -6,7 +6,7 @@ import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 
 export const metadata: Metadata = {
-  title: "Edit Blog Post | BioContextAI",
+  title: "Edit blog post",
   description: "Edit blog post",
   robots: {
     index: false,

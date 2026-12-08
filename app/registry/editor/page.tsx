@@ -11,13 +11,14 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
-import { useToast } from "@/hooks/use-toast"
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard"
 import { LicenseMap, OperatingSystemMap, ProgrammingLanguageMap } from "@/lib/maps"
 import { ApplicationCategory } from "@prisma/client"
 import { AlertCircle, Check, Copy, Download, PlusCircle, Trash2 } from "lucide-react"
 import Link from "next/link"
 import React, { useState } from "react"
 import { useForm, useFormContext, useWatch } from "react-hook-form"
+import { toast } from "sonner"
 import { z } from "zod"
 
 // Operating systems and programming languages enums
@@ -264,7 +265,6 @@ const { Stepper, useStepper } = defineStepper(
 )
 
 export default function McpServerEditorPage() {
-  const { toast } = useToast()
   const [stepErrors, setStepErrors] = useState<string[]>([])
 
   const form = useForm<McpServerFormValues>({
@@ -309,10 +309,10 @@ export default function McpServerEditorPage() {
   })
 
   return (
-    <div className="container mx-auto py-6 px-4">
-      <div className="space-y-4 max-w-5xl mx-auto">
+    <div className="container mx-auto px-4 py-6">
+      <div className="mx-auto max-w-5xl space-y-4">
         <div className="space-y-2">
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Add your MCP server</h1>
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Add your MCP server</h1>
           <p className="text-muted-foreground text-xs md:text-sm">
             Complete the steps below to generate a <code className="font-mono text-[0.9em]">meta.yaml</code> and a{" "}
             <code className="font-mono text-[0.9em]">mcp.json</code> file in just 2 minutes with intelligent
@@ -329,7 +329,7 @@ export default function McpServerEditorPage() {
               <div className="space-y-6">
                 {/* Stepper Navigation */}
                 <nav aria-label="MCP Server Registration Steps" className="py-4">
-                  <ol className="flex items-center justify-between gap-1 md:gap-2 overflow-x-auto pb-2">
+                  <ol className="flex items-center justify-between gap-1 overflow-x-auto pb-2 md:gap-2">
                     {methods.steps.map((step, index, array) => {
                       const currentIndex = methods.steps.findIndex((s) => s.id === methods.current.id)
                       const isCompleted = index < currentIndex
@@ -337,7 +337,7 @@ export default function McpServerEditorPage() {
 
                       return (
                         <React.Fragment key={step.id}>
-                          <li className="flex flex-col items-center gap-1.5 flex-shrink-0">
+                          <li className="flex shrink-0 flex-col items-center gap-1.5">
                             <Button
                               type="button"
                               role="tab"
@@ -346,47 +346,43 @@ export default function McpServerEditorPage() {
                               aria-posinset={index + 1}
                               aria-setsize={methods.steps.length}
                               aria-selected={isCurrent}
-                              className={`flex size-9 md:size-10 items-center justify-center rounded-full transition-all flex-shrink-0 ${
+                              className={`flex size-9 shrink-0 items-center justify-center rounded-full transition-all md:size-10 ${
                                 isCompleted ? "bg-green-600 hover:bg-green-700" : ""
                               }`}
                               onClick={async () => {
                                 // Allow navigation back
                                 if (index <= currentIndex) {
                                   setStepErrors([])
-                                  methods.goTo(step.id)
+                                  void methods.goTo(step.id)
                                 } else {
                                   // Validate current step before moving forward
                                   const currentStep = methods.current.id
                                   const { valid, errors } = await validateStep(currentStep, form)
                                   if (valid) {
                                     setStepErrors([])
-                                    methods.goTo(step.id)
+                                    void methods.goTo(step.id)
                                   } else {
                                     setStepErrors(errors)
-                                    toast({
-                                      title: "Validation Error",
-                                      description: "Please fix the errors in the current step before proceeding.",
-                                      variant: "destructive",
-                                    })
+                                    toast.error("Some fields need fixing")
                                   }
                                 }
                               }}
                             >
                               {isCompleted ? (
-                                <Check className="w-4 h-4 md:w-5 md:h-5" />
+                                <Check className="h-4 w-4 md:h-5 md:w-5" />
                               ) : (
                                 <span className="text-xs md:text-sm">{index + 1}</span>
                               )}
                             </Button>
                             <span
-                              className={`text-[0.65rem] md:text-xs font-medium text-center whitespace-nowrap ${isCurrent ? "text-primary" : "text-muted-foreground"}`}
+                              className={`text-center text-[0.65rem] font-medium whitespace-nowrap md:text-xs ${isCurrent ? "text-primary" : "text-muted-foreground"}`}
                             >
                               {step.title}
                             </span>
                           </li>
                           {index < array.length - 1 && (
                             <Separator
-                              className={`flex-1 h-0.5 mb-6 md:mb-8 transition-colors min-w-[20px] md:min-w-[40px] ${
+                              className={`mb-6 h-0.5 min-w-[20px] flex-1 transition-colors md:mb-8 md:min-w-[40px] ${
                                 isCompleted ? "bg-green-600" : "bg-muted"
                               }`}
                             />
@@ -400,12 +396,12 @@ export default function McpServerEditorPage() {
                 {/* Step Content */}
                 <div className="min-h-[500px]">
                   {stepErrors.length > 0 && (
-                    <Alert variant="destructive" className="mb-6 -mt-4">
+                    <Alert variant="destructive" className="-mt-4 mb-6">
                       <AlertCircle className="h-4 w-4" />
                       <AlertDescription>
                         <div className="space-y-1">
-                          <p className="font-medium text-sm">Please fix the following errors:</p>
-                          <ul className="list-disc list-inside space-y-0.5 text-xs">
+                          <p className="text-sm font-medium">Please fix the following errors:</p>
+                          <ul className="list-inside list-disc space-y-0.5 text-xs">
                             {stepErrors.map((error, index) => (
                               <li key={index}>{error}</li>
                             ))}
@@ -424,7 +420,7 @@ export default function McpServerEditorPage() {
                 </div>
 
                 {/* Controls */}
-                <div className="flex justify-between pt-6 border-t">
+                <div className="flex justify-between border-t pt-6">
                   <Button
                     type="button"
                     variant="outline"
@@ -442,14 +438,10 @@ export default function McpServerEditorPage() {
                         const { valid, errors } = await validateStep(methods.current.id, form)
                         if (valid) {
                           setStepErrors([])
-                          methods.next()
+                          void methods.next()
                         } else {
                           setStepErrors(errors)
-                          toast({
-                            title: "Validation Error",
-                            description: "Please fix the errors before proceeding to the next step.",
-                            variant: "destructive",
-                          })
+                          toast.error("Some fields need fixing")
                         }
                       }}
                     >
@@ -570,12 +562,12 @@ function BasicInformationStep() {
   }
 
   return (
-    <Card className="border-none shadow-none bg-inherit">
+    <Card className="border-none bg-inherit shadow-none">
       <CardHeader className="px-0 pt-0">
         <CardTitle className="text-xl">Basic Information</CardTitle>
-        <p className="text-xs text-muted-foreground mt-1">Core details about your MCP server</p>
+        <p className="text-muted-foreground mt-1 text-xs">Core details about your MCP server</p>
       </CardHeader>
-      <CardContent className="px-0 space-y-4">
+      <CardContent className="space-y-4 px-0">
         <FormField
           control={form.control}
           name="@id"
@@ -671,24 +663,24 @@ function MaintainersLicenseStep() {
 
   return (
     <div className="space-y-3">
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
           <CardTitle className="text-xl">Maintainers</CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">People or organizations maintaining this server</p>
+          <p className="text-muted-foreground mt-1 text-xs">People or organizations maintaining this server</p>
         </CardHeader>
-        <CardContent className="px-0 space-y-3">
+        <CardContent className="space-y-3 px-0">
           {maintainer.map((_, index) => (
-            <div key={index} className="p-3 border rounded-lg space-y-3">
-              <div className="flex justify-between items-center">
-                <h4 className="text-xs font-medium text-muted-foreground">Maintainer {index + 1}</h4>
+            <div key={index} className="space-y-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-muted-foreground text-xs font-medium">Maintainer {index + 1}</h4>
                 {maintainer.length > 1 && (
                   <Button type="button" variant="ghost" size="sm" onClick={() => removeMaintainer(index)}>
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="h-3 w-3" />
                   </Button>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <FormField
                   control={form.control}
                   name={`maintainer.${index}.@type`}
@@ -756,7 +748,7 @@ function MaintainersLicenseStep() {
             </div>
           ))}
           <Button type="button" variant="outline" size="sm" onClick={addMaintainer}>
-            <PlusCircle className="w-3 h-3 mr-2" />
+            <PlusCircle className="mr-2 h-3 w-3" />
             Add Maintainer
           </Button>
         </CardContent>
@@ -764,10 +756,10 @@ function MaintainersLicenseStep() {
 
       <Separator className="my-4" />
 
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
           <CardTitle className="text-xl">License</CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">Select the license for your code</p>
+          <p className="text-muted-foreground mt-1 text-xs">Select the license for your code</p>
         </CardHeader>
         <CardContent className="px-0">
           <FormField
@@ -800,10 +792,10 @@ function MaintainersLicenseStep() {
 
       <Separator className="my-4" />
 
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
           <CardTitle className="text-xl">Code Repository</CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">Where your source code is hosted</p>
+          <p className="text-muted-foreground mt-1 text-xs">Where your source code is hosted</p>
         </CardHeader>
         <CardContent className="px-0">
           <FormField
@@ -825,12 +817,12 @@ function MaintainersLicenseStep() {
 
       <Separator className="my-4" />
 
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
           <CardTitle className="text-xl">Documentation</CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">Link to your documentation (optional)</p>
+          <p className="text-muted-foreground mt-1 text-xs">Link to your documentation (optional)</p>
         </CardHeader>
-        <CardContent className="px-0 space-y-3">
+        <CardContent className="space-y-3 px-0">
           <FormField
             control={form.control}
             name="softwareHelp.url"
@@ -898,11 +890,11 @@ function MetadataStep() {
 
   return (
     <div className="space-y-3">
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
           <CardTitle className="text-xl">Category & Technical Details</CardTitle>
         </CardHeader>
-        <CardContent className="px-0 space-y-3">
+        <CardContent className="space-y-3 px-0">
           <FormField
             control={form.control}
             name="applicationCategory"
@@ -935,7 +927,7 @@ function MetadataStep() {
               <FormItem>
                 <FormLabel className="text-sm">{FIELD_LABELS.operatingSystem}</FormLabel>
                 <FormDescription className="text-xs">Select all supported platforms</FormDescription>
-                <div className="grid grid-cols-2 gap-2 mt-2">
+                <div className="mt-2 grid grid-cols-2 gap-2">
                   {operatingSystemOptions.map((os) => (
                     <FormField
                       key={os}
@@ -943,7 +935,7 @@ function MetadataStep() {
                       name="operatingSystem"
                       render={({ field }) => {
                         return (
-                          <FormItem key={os} className="flex flex-row items-start space-x-2 space-y-0">
+                          <FormItem key={os} className="flex flex-row items-start space-y-0 space-x-2">
                             <FormControl>
                               <Checkbox
                                 checked={field.value?.includes(os)}
@@ -973,7 +965,7 @@ function MetadataStep() {
               <FormItem>
                 <FormLabel className="text-sm">{FIELD_LABELS.programmingLanguage} *</FormLabel>
                 <FormDescription className="text-xs">Select all languages used</FormDescription>
-                <div className="grid grid-cols-2 gap-2 mt-2">
+                <div className="mt-2 grid grid-cols-2 gap-2">
                   {programmingLanguageOptions.map((lang) => (
                     <FormField
                       key={lang}
@@ -981,7 +973,7 @@ function MetadataStep() {
                       name="programmingLanguage"
                       render={({ field }) => {
                         return (
-                          <FormItem key={lang} className="flex flex-row items-start space-x-2 space-y-0">
+                          <FormItem key={lang} className="flex flex-row items-start space-y-0 space-x-2">
                             <FormControl>
                               <Checkbox
                                 checked={field.value?.includes(lang)}
@@ -1023,12 +1015,12 @@ function MetadataStep() {
 
       <Separator className="my-4" />
 
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
           <CardTitle className="text-xl">Keywords</CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">Tags for discovery (max 10)</p>
+          <p className="text-muted-foreground mt-1 text-xs">Tags for discovery (max 10)</p>
         </CardHeader>
-        <CardContent className="px-0 space-y-2">
+        <CardContent className="space-y-2 px-0">
           {(keywords || []).map((_, index) => (
             <div key={index} className="flex gap-2">
               <FormField
@@ -1044,13 +1036,13 @@ function MetadataStep() {
                 )}
               />
               <Button type="button" variant="ghost" size="icon" onClick={() => removeKeyword(index)}>
-                <Trash2 className="w-3 h-3" />
+                <Trash2 className="h-3 w-3" />
               </Button>
             </div>
           ))}
           {(keywords || []).length < 10 && (
             <Button type="button" variant="outline" size="sm" onClick={addKeyword}>
-              <PlusCircle className="w-3 h-3 mr-2" />
+              <PlusCircle className="mr-2 h-3 w-3" />
               Add Keyword
             </Button>
           )}
@@ -1059,12 +1051,12 @@ function MetadataStep() {
 
       <Separator className="my-4" />
 
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
           <CardTitle className="text-xl">Features</CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">Main features/services (optional)</p>
+          <p className="text-muted-foreground mt-1 text-xs">Main features/services (optional)</p>
         </CardHeader>
-        <CardContent className="px-0 space-y-2">
+        <CardContent className="space-y-2 px-0">
           {(featureList || []).map((_, index) => (
             <div key={index} className="flex gap-2">
               <FormField
@@ -1080,12 +1072,12 @@ function MetadataStep() {
                 )}
               />
               <Button type="button" variant="ghost" size="icon" onClick={() => removeFeature(index)}>
-                <Trash2 className="w-3 h-3" />
+                <Trash2 className="h-3 w-3" />
               </Button>
             </div>
           ))}
           <Button type="button" variant="outline" size="sm" onClick={addFeature}>
-            <PlusCircle className="w-3 h-3 mr-2" />
+            <PlusCircle className="mr-2 h-3 w-3" />
             Add Feature
           </Button>
         </CardContent>
@@ -1153,12 +1145,12 @@ function InstallationStep() {
 
   return (
     <div className="space-y-3">
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
           <CardTitle className="text-xl">Installation Instructions</CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">Configure how users can install your MCP server</p>
+          <p className="text-muted-foreground mt-1 text-xs">Configure how users can install your MCP server</p>
         </CardHeader>
-        <CardContent className="px-0 space-y-3">
+        <CardContent className="space-y-3 px-0">
           <FormField
             control={form.control}
             name="url"
@@ -1258,7 +1250,7 @@ function InstallationStep() {
 
               <div className="space-y-3">
                 <FormLabel className="text-sm">MCP Configuration (Optional)</FormLabel>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                   These fields will generate an mcp.json file for easy client configuration
                 </p>
 
@@ -1267,7 +1259,7 @@ function InstallationStep() {
                   name="mcpCommand"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs text-muted-foreground">{FIELD_LABELS.mcpCommand}</FormLabel>
+                      <FormLabel className="text-muted-foreground text-xs">{FIELD_LABELS.mcpCommand}</FormLabel>
                       <FormControl>
                         <Input placeholder="npx, uvx or python" {...field} className="text-sm" />
                       </FormControl>
@@ -1281,13 +1273,13 @@ function InstallationStep() {
                   name="mcpArgs"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs text-muted-foreground">
+                      <FormLabel className="text-muted-foreground text-xs">
                         {FIELD_LABELS.mcpArgs} (JSON array)
                       </FormLabel>
                       <FormControl>
                         <Textarea
                           placeholder='["arg1", "arg2"]'
-                          className="text-sm font-mono"
+                          className="font-mono text-sm"
                           value={Array.isArray(field.value) ? JSON.stringify(field.value, null, 2) : field.value || ""}
                           onChange={(e) => {
                             // Store raw string value to allow editing
@@ -1319,13 +1311,13 @@ function InstallationStep() {
                   name="mcpEnv"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs text-muted-foreground">
+                      <FormLabel className="text-muted-foreground text-xs">
                         {FIELD_LABELS.mcpEnv} (JSON object)
                       </FormLabel>
                       <FormControl>
                         <Textarea
                           placeholder='{"KEY": "value"}'
-                          className="text-sm font-mono"
+                          className="font-mono text-sm"
                           value={
                             typeof field.value === "object" && !Array.isArray(field.value)
                               ? JSON.stringify(field.value, null, 2)
@@ -1366,9 +1358,8 @@ function InstallationStep() {
 
 function ReviewDownloadStep() {
   const form = useFormContext<McpServerFormValues>()
-  const { toast } = useToast()
-  const [isCopied, setIsCopied] = useState(false)
-  const [isMcpCopied, setIsMcpCopied] = useState(false)
+  const { copied: isCopied, copy: copyYaml } = useCopyToClipboard()
+  const { copied: isMcpCopied, copy: copyMcpJson } = useCopyToClipboard()
   const [isValidating, setIsValidating] = useState(false)
   const [validationErrors, setValidationErrors] = useState<string[]>([])
 
@@ -1523,41 +1514,11 @@ function ReviewDownloadStep() {
   const previewMcpJson = generateMcpJson(values)
 
   const handleCopyYaml = async () => {
-    try {
-      await navigator.clipboard.writeText(previewYaml)
-      setIsCopied(true)
-      setTimeout(() => setIsCopied(false), 2000)
-      toast({
-        title: "Copied to clipboard",
-        description: "The meta.yaml content has been copied to your clipboard.",
-      })
-    } catch (error) {
-      toast({
-        title: "Copy failed",
-        description: "Failed to copy content to clipboard.",
-        variant: "destructive",
-      })
-    }
+    if (await copyYaml(previewYaml)) toast.success("meta.yaml copied")
   }
 
   const handleCopyMcpJson = async () => {
-    if (!previewMcpJson) return
-
-    try {
-      await navigator.clipboard.writeText(previewMcpJson)
-      setIsMcpCopied(true)
-      setTimeout(() => setIsMcpCopied(false), 2000)
-      toast({
-        title: "Copied to clipboard",
-        description: "The mcp.json content has been copied to your clipboard.",
-      })
-    } catch (error) {
-      toast({
-        title: "Copy failed",
-        description: "Failed to copy content to clipboard.",
-        variant: "destructive",
-      })
-    }
+    if (previewMcpJson && (await copyMcpJson(previewMcpJson))) toast.success("mcp.json copied")
   }
 
   const handleDownloadMetaYaml = async () => {
@@ -1578,25 +1539,16 @@ function ReviewDownloadStep() {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
 
-      toast({
-        title: "Download started",
-        description: "meta.yaml file has been downloaded.",
-      })
+      toast.success("meta.yaml downloaded")
     } catch (error) {
       if (error instanceof z.ZodError) {
         const errors = error.issues.map((err) => `${err.path.join(".")}: ${err.message}`)
         setValidationErrors(errors)
-        toast({
-          title: "Validation Failed",
+        toast.error("Some fields need fixing", {
           description: `Found ${errors.length} error(s). Please fix them before downloading.`,
-          variant: "destructive",
         })
       } else {
-        toast({
-          title: "Download Error",
-          description: "Failed to download the file.",
-          variant: "destructive",
-        })
+        toast.error("Could not download the file")
       }
     } finally {
       setIsValidating(false)
@@ -1622,25 +1574,16 @@ function ReviewDownloadStep() {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
 
-      toast({
-        title: "Download started",
-        description: "mcp.json file has been downloaded.",
-      })
+      toast.success("mcp.json downloaded")
     } catch (error) {
       if (error instanceof z.ZodError) {
         const errors = error.issues.map((err) => `${err.path.join(".")}: ${err.message}`)
         setValidationErrors(errors)
-        toast({
-          title: "Validation Failed",
+        toast.error("Some fields need fixing", {
           description: `Found ${errors.length} error(s). Please fix them before downloading.`,
-          variant: "destructive",
         })
       } else {
-        toast({
-          title: "Download Error",
-          description: "Failed to download the file.",
-          variant: "destructive",
-        })
+        toast.error("Could not download the file")
       }
     } finally {
       setIsValidating(false)
@@ -1650,7 +1593,7 @@ function ReviewDownloadStep() {
   const handleDownloadAll = async () => {
     await handleDownloadMetaYaml()
     if (previewMcpJson) {
-      setTimeout(() => handleDownloadMcpJson(), 100)
+      setTimeout(() => void handleDownloadMcpJson(), 100)
     }
   }
 
@@ -1661,8 +1604,8 @@ function ReviewDownloadStep() {
           <AlertCircle className="h-3 w-3" />
           <AlertDescription>
             <div className="space-y-1">
-              <p className="font-medium text-xs">Please fix these issues:</p>
-              <ul className="list-disc list-inside space-y-0.5">
+              <p className="text-xs font-medium">Please fix these issues:</p>
+              <ul className="list-inside list-disc space-y-0.5">
                 {validationErrors.map((error, index) => (
                   <li key={index} className="text-xs">
                     {error}
@@ -1674,22 +1617,22 @@ function ReviewDownloadStep() {
         </Alert>
       )}
 
-      <Card className="border-none shadow-none bg-transparent">
+      <Card className="border-none bg-transparent shadow-none">
         <CardHeader className="px-0 pt-0">
-          <CardTitle className="text-xl flex items-center gap-2">
-            Preview <code className="font-mono text-sm text-muted-foreground">meta.yaml</code>
+          <CardTitle className="flex items-center gap-2 text-xl">
+            Preview <code className="text-muted-foreground font-mono text-sm">meta.yaml</code>
           </CardTitle>
         </CardHeader>
         <CardContent className="px-0">
-          <div className="relative group">
+          <div className="group relative">
             <button
               onClick={handleCopyYaml}
-              className="absolute top-2 right-2 z-10 p-1.5 rounded-md bg-muted hover:bg-muted/80 transition-colors opacity-0 group-hover:opacity-100"
+              className="bg-muted hover:bg-muted/80 absolute top-2 right-2 z-10 rounded-md p-1.5 opacity-0 transition-colors group-hover:opacity-100"
               aria-label="Copy YAML content"
             >
               {isCopied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
             </button>
-            <pre className="bg-muted p-3 rounded-lg text-xs overflow-x-auto whitespace-pre-wrap max-h-[400px] overflow-y-auto border">
+            <pre className="bg-muted max-h-[400px] overflow-x-auto overflow-y-auto rounded-lg border p-3 text-xs whitespace-pre-wrap">
               {previewYaml}
             </pre>
           </div>
@@ -1697,23 +1640,23 @@ function ReviewDownloadStep() {
       </Card>
 
       {previewMcpJson && (
-        <Card className="border-none shadow-none bg-transparent">
+        <Card className="border-none bg-transparent shadow-none">
           <CardHeader className="px-0">
-            <CardTitle className="text-xl flex items-center gap-2">
-              Preview <code className="font-mono text-sm text-muted-foreground">mcp.json</code>
+            <CardTitle className="flex items-center gap-2 text-xl">
+              Preview <code className="text-muted-foreground font-mono text-sm">mcp.json</code>
             </CardTitle>
-            <p className="text-xs text-muted-foreground mt-1">MCP client configuration for easy installation</p>
+            <p className="text-muted-foreground mt-1 text-xs">MCP client configuration for easy installation</p>
           </CardHeader>
           <CardContent className="px-0">
-            <div className="relative group">
+            <div className="group relative">
               <button
                 onClick={handleCopyMcpJson}
-                className="absolute top-2 right-2 z-10 p-1.5 rounded-md bg-muted hover:bg-muted/80 transition-colors opacity-0 group-hover:opacity-100"
+                className="bg-muted hover:bg-muted/80 absolute top-2 right-2 z-10 rounded-md p-1.5 opacity-0 transition-colors group-hover:opacity-100"
                 aria-label="Copy JSON content"
               >
                 {isMcpCopied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
               </button>
-              <pre className="bg-muted p-3 rounded-lg text-xs overflow-x-auto whitespace-pre-wrap max-h-[300px] overflow-y-auto border">
+              <pre className="bg-muted max-h-[300px] overflow-x-auto overflow-y-auto rounded-lg border p-3 text-xs whitespace-pre-wrap">
                 {previewMcpJson}
               </pre>
             </div>
@@ -1727,12 +1670,12 @@ function ReviewDownloadStep() {
             <Button onClick={handleDownloadAll} disabled={isValidating} size="lg" className="gap-2">
               {isValidating ? (
                 <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                  <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-white"></div>
                   Validating...
                 </>
               ) : (
                 <>
-                  <Download className="w-4 h-4" />
+                  <Download className="h-4 w-4" />
                   Download Both Files
                 </>
               )}
@@ -1745,7 +1688,7 @@ function ReviewDownloadStep() {
               variant="outline"
               className="gap-2"
             >
-              <Download className="w-4 h-4" />
+              <Download className="h-4 w-4" />
               meta.yaml only
             </Button>
 
@@ -1756,7 +1699,7 @@ function ReviewDownloadStep() {
               variant="outline"
               className="gap-2"
             >
-              <Download className="w-4 h-4" />
+              <Download className="h-4 w-4" />
               mcp.json only
             </Button>
           </>
@@ -1764,12 +1707,12 @@ function ReviewDownloadStep() {
           <Button onClick={handleDownloadMetaYaml} disabled={isValidating} size="lg" className="gap-2">
             {isValidating ? (
               <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-white"></div>
                 Validating...
               </>
             ) : (
               <>
-                <Download className="w-4 h-4" />
+                <Download className="h-4 w-4" />
                 Download meta.yaml
               </>
             )}

@@ -1,7 +1,7 @@
 import CodeBlock from "@/components/code-block"
 
 export const metadata = {
-  title: "MCP Server Template | BioContextAI Registry",
+  title: "MCP Server Template",
   description:
     "Start building biomedical MCP servers with our cookiecutter template. Includes best practices, development setup, and deployment guides for registry-compatible servers.",
   keywords: [
@@ -88,17 +88,21 @@ To include your MCP server in clients that support the `mcp.json` standard:
 
 <CodeBlock
   language="json"
-  value={`{
-  "mcpServers": {
-    "your-server-name": {
-      "command": "uvx",
-      "args": ["your_package_name"],
-      "env": {
-        "UV_PYTHON": "3.12"
-      }
-    }
-  }
-}`}
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        "your-server-name": {
+          command: "uvx",
+          args: ["your_package_name"],
+          env: {
+            UV_PYTHON: "3.12",
+          },
+        },
+      },
+    },
+    null,
+    2,
+  )}
 />
 
 ## Publishing Your Package

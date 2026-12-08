@@ -7,7 +7,7 @@ import { Suspense } from "react"
 import UserList from "./UserList"
 
 export const metadata: Metadata = {
-  title: "User Management - Admin",
+  title: "User management",
   description: "Manage community members and their access",
 }
 
@@ -26,9 +26,9 @@ export default async function AdminUserPage() {
   }
 
   return (
-    <div className="container mx-auto py-8 px-4">
+    <div className="container mx-auto px-4 py-8">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">User Management</h1>
+        <h1 className="mb-2 text-3xl font-bold">User Management</h1>
         <p className="text-muted-foreground">Manage community members, their roles, and access permissions.</p>
       </div>
 

@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "Introduction to BioContextAI | Documentation",
+  title: "Introduction to BioContextAI",
   description:
     "Learn about BioContextAI - the community-driven registry of biomedical MCP servers connecting AI with research resources. Discover how to use FAIR4RS-compliant tools for medical research.",
   keywords: [
@@ -46,6 +46,14 @@ To better understand what BioContextAI is and what it is not, please refer to th
 | Commercial product                                        | ❌            |
 | Knowledge graph                                           | ❌            |
 
+## Publication
+
+We describe the motivation and design of BioContextAI in our Correspondence in Nature Biotechnology: [BioContextAI is a community hub for agentic biomedical systems](https://www.nature.com/articles/s41587-025-02900-9). If BioContextAI is useful for your research, please cite it:
+
+> Kuehl, M. et al. BioContextAI is a community hub for agentic biomedical systems. _Nat. Biotechnol._ (2025). [https://doi.org/10.1038/s41587-025-02900-9](https://doi.org/10.1038/s41587-025-02900-9)
+
+The BibTeX entry is in the [README of the website repository](https://github.com/biocontext-ai/website#publication).
+
 ## Terminology
 
 The following terms are used throughout the BioContextAI documentation:
@@ -61,7 +69,7 @@ If you are a developer, you may wish to contribute your own biomedical MCP serve
 
 ### Using the proof-of-concept BioContextAI Knowledgebase MCP
 
-The BioContextAI Knowledgebase MCP is a proof-of-concept MCP server that provides a basic set of biomedical resources and tools. It is designed to be used with any MCP-compatible client, such as VS Code, Cursor, or Claude Desktop. It provides access to a variety of biomedical resources, including:
+The BioContextAI Knowledgebase MCP is a proof-of-concept MCP server that provides a basic set of biomedical resources and tools. It is designed to be used with any MCP-compatible client, such as Claude, Claude Code, Codex, VS Code or Grok Build (formerly Cursor). It provides access to a variety of biomedical resources, including:
 
 - **STRING**: Protein-protein interaction networks
 - **PanglaoDb**: Single-cell RNA sequencing reference marker database
@@ -76,8 +84,7 @@ The BioContextAI Knowledgebase MCP is a proof-of-concept MCP server that provide
 
 #### BioContextAI Chat
 
-The easiest way to experience the functionality that MCP servers can provide is to use BioContextAI Chat. It allows you to interact with the BioContextAI Knowledgebase MCP and its resources without any setup. Please note that access is provided with a less capable model than you would typically use with your own MCP-compatible client and that the server is rate-limited to ensure fair usage for all users.
-You can access BioContextAI Chat at: [https://biocontext.ai/chat](/chat)
+To try MCP servers without installing anything, use [BioContextAI Chat](/chat). By default it connects to the BioContextAI Knowledgebase MCP. You need to sign in and add your own API key from Google, Anthropic, OpenAI or Groq.
 
 #### Other MCP-compatible clients
 
@@ -91,7 +98,7 @@ The remote BioContextAI Knowledgebase MCP is available at through the streamable
 
 You will need:
 
-- An MCP-compatible client (VS Code, Cursor, Claude Desktop, etc.)
+- An MCP-compatible client (Claude, Claude Code, Codex, VS Code, Grok Build, Antigravity, etc.)
 - Basic knowledge of your client's MCP configuration
 - No API key is required for the hosted BioContextAI Knowledgebase MCP
 

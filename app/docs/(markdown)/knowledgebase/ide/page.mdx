@@ -1,17 +1,21 @@
 import CodeBlock from "@/components/code-block"
 
 export const metadata = {
-  title: "Add BioContextAI to IDEs and Code Assistants | Documentation",
+  title: "Add BioContextAI to IDEs and Code Assistants",
   description:
-    "Integrate BioContextAI with VS Code, Cursor, and WindSurf. Access biomedical tools directly in your IDE using Model Context Protocol stdio and HTTP transports.",
+    "Connect the BioContextAI Knowledgebase MCP to VS Code with GitHub Copilot, Grok Build (formerly Cursor), Claude Code, Codex, Antigravity, Devin Desktop (formerly Windsurf) and Zed.",
   keywords: [
     "VS Code MCP",
-    "Cursor IDE integration",
-    "WindSurf setup",
-    "IDE biomedical tools",
-    "MCP stdio transport",
-    "code assistant MCP",
     "GitHub Copilot MCP",
+    "Grok Build MCP",
+    "Cursor MCP",
+    "Claude Code MCP",
+    "Codex MCP",
+    "Antigravity MCP",
+    "Devin Desktop MCP",
+    "Windsurf MCP",
+    "Zed MCP",
+    "IDE biomedical tools",
   ],
   openGraph: {
     title: "Add BioContextAI to IDEs and Code Assistants | Documentation",
@@ -22,139 +26,240 @@ export const metadata = {
 
 # Add BioContextAI to your Code Assistant
 
-BioContextAI can be integrated with code assistants and IDEs that support the Model Context Protocol (MCP), such as VS Code, Cursor, and WindSurf. This enables you to access biomedical tools directly from your development environment.
+The BioContextAI Knowledgebase MCP gives code assistants access to biomedical databases such as UniProt, Reactome and STRING. You can add it to any editor or coding agent that supports the Model Context Protocol (MCP). This page shows the steps for the most widely used ones.
+
+Every section below was last checked against the client's official documentation in **December 2026**. Client menus change often, so follow the linked documentation if a step no longer matches what you see.
 
 ## What is MCP?
 
-The [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) is an open protocol that standardizes how applications provide context and tools to LLMs. MCP acts as a plugin system, allowing you to extend your code assistant's capabilities by connecting it to various data sources and tools through standardized interfaces.
+The [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) is an open protocol that lets AI applications use external tools and data. An MCP server offers tools, and an MCP client, such as your code assistant, calls them while it answers your questions.
 
-MCP servers can be written in any language that can print to `stdout` or serve an HTTP endpoint. This flexibility allows you to implement MCP servers using your preferred programming language and technology stack.
+## Two ways to connect
 
-## Supported Transports in BioContextAI Knowledgebase MCP
+- **Remote server (no installation):** Your client connects to `https://biocontext-kb.fastmcp.app/mcp` over Streamable HTTP. You do not need an API key.
+- **Local server:** Your client starts the Python package `biocontext_kb` on your computer with `uvx`. Use this if you need higher rate limits or want to run your own copy.
 
-BioContextAI Knowledgebase MCP supports:
+For the local server you need [uv](https://docs.astral.sh/uv/getting-started/installation/), which provides the `uvx` command. On macOS, install it with Homebrew (`brew install uv`), because some apps cannot find a `uvx` that was installed only for your shell.
 
-- **stdio**: For local installations, the server communicates via standard input/output (stdio).
-- **Streamable HTTP**: For remote or local network access, the server exposes a streamable HTTP endpoint (e.g., `https://biocontext-kb.fastmcp.app/mcp`). Streamable HTTP is the new MCP standard for over-network access, replacing the older HTTP+SSE transport as of protocol version 2024-11-05. In this transport, the server provides a single HTTP endpoint that supports both POST and GET requests. Streaming and server-to-client notifications are supported, and servers may optionally use SSE for streaming, but this is not required. See the [MCP Transports documentation](https://modelcontextprotocol.io/docs/concepts/transports.md) for details.
+Streamable HTTP is the current MCP transport for remote servers. It replaced the older HTTP+SSE transport in the 2025-03-26 version of the protocol. The Knowledgebase MCP does not offer SSE or WebSocket endpoints. See the [MCP transports specification](https://modelcontextprotocol.io/specification/latest/basic/transports) for details.
 
-> Note: BioContextAI Knowledgebase MCP does not support WebSocket or other transport types.
+## VS Code with GitHub Copilot
 
-> **Important:** As of May 2025, some clients (such as Cursor and Windsurf) may not yet fully support the new Streamable HTTP transport. Support is expected to be added soon. Please check the documentation for your code assistant for the latest compatibility information.
+_Sources: [VS Code MCP documentation](https://code.visualstudio.com/docs/agent-customization/mcp-servers), [MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration), [Copilot CLI MCP documentation](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)._
 
-## General Steps
+VS Code runs MCP servers through GitHub Copilot. Copilot in VS Code and the Copilot CLI read the same file, `~/.copilot/mcp-config.json`, so a server you add there works in both.
 
-1. **Install an MCP-compatible client or extension** for your code assistant. For example, [GitHub Copilot](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) in VS Code, or the MCP extension in Cursor or WindSurf.
-2. **Add the BioContextAI Knowledgebase MCP** using the following URL:
-   - `https://biocontext-kb.fastmcp.app/mcp`
-3. **Configure the server** in your code assistant&apos;s MCP settings. This usually involves adding a server entry with the type `http` (for streamable HTTP) or specifying a command for local servers (stdio).
-4. **Restart your code assistant** if required.
-5. **Verify the integration** by checking for available tools or running a test query.
-
-**Note:** On macOS, you should install the [uvx](https://docs.astral.sh/uv/getting-started/installation/#homebrew) command-line tool via Homebrew when using local hosting, else it may not be available in your PATH.
-
-### Example: VS Code
-
-1. Install GitHub Copilot and ensure MCP support is enabled.
-2. Open settings and search for "Copilot MCP".
-3. Edit your `.vscode/mcp.json`:
+1. Open `~/.copilot/mcp-config.json`, or run **MCP: Add Server** from the Command Palette (Cmd/Ctrl + Shift + P) and choose **Copilot Global**.
+2. Add the remote server:
 
 <CodeBlock
   language="json"
-  value={`{
-  "servers": {
-    "biocontext": {
-      "type": "http",
-      "url": "https://biocontext-kb.fastmcp.app/mcp"
-    }
-  }
-}`}
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        biocontext: {
+          type: "http",
+          url: "https://biocontext-kb.fastmcp.app/mcp",
+          tools: ["*"],
+        },
+      },
+    },
+    null,
+    2,
+  )}
 />
 
-or:
+Or add the local server:
 
 <CodeBlock
   language="json"
-  value={`{
-  "servers": {
-    "biocontext_kb": {
-      "command": "uvx",
-      "args": ["biocontext_kb"]
-    }
-  }
-}`}
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        biocontext_kb: {
+          type: "stdio",
+          command: "uvx",
+          args: ["biocontext_kb"],
+          tools: ["*"],
+        },
+      },
+    },
+    null,
+    2,
+  )}
 />
 
-4. Save and restart VS Code.
-5. Open the Copilot Chat panel and try a biomedical query.
+3. Open Copilot Chat and ask a biomedical question.
 
-### Example: Cursor
+If you use the Copilot CLI in a terminal, you can add the server with one command instead:
 
-Cursor supports stdio and HTTP-based transports for MCP servers. For streamable HTTP, use:
+<CodeBlock
+  language="bash"
+  value={`copilot mcp add --transport http biocontext https://biocontext-kb.fastmcp.app/mcp`}
+/>
+
+> The older `.vscode/mcp.json` file with a `servers` key belongs to VS Code&apos;s Local agent. Microsoft plans to remove the Local agent in February 2027, so use the Copilot file above for new setups.
+
+## Grok Build (formerly Cursor)
+
+_Sources: [Grok Build MCP documentation](https://docs.grok.com/build/agents-window/mcp), [MCP install links](https://docs.grok.com/build/agents-window/mcp/install-links)._
+
+Cursor was renamed Grok Build in November 2026. The configuration files and install links did not change.
+
+Add the server to `~/.cursor/mcp.json` to use it in all projects, or to `.cursor/mcp.json` in one project folder. The Grok Build terminal app reads the same files.
 
 <CodeBlock
   language="json"
-  value={`{
-  "mcpServers": {
-    "biocontext": {
-      "url": "https://biocontext-kb.fastmcp.app/mcp"
-    }
-  }
-}`}
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        biocontext: {
+          url: "https://biocontext-kb.fastmcp.app/mcp",
+        },
+      },
+    },
+    null,
+    2,
+  )}
 />
 
-- **Local (stdio) server**:
+For the local server, use:
 
 <CodeBlock
   language="json"
-  value={`{
-  "mcpServers": {
-    "biocontext_kb": {
-      "command": "uvx",
-      "args": ["biocontext_kb"]
-    }
-  }
-}`}
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        biocontext_kb: {
+          type: "stdio",
+          command: "uvx",
+          args: ["biocontext_kb"],
+        },
+      },
+    },
+    null,
+    2,
+  )}
 />
 
-You can place this configuration in your project directory (`.cursor/mcp.json`) or globally in your home directory (`~/.cursor/mcp.json`).
+Servers in the [BioContextAI Registry](/registry) also offer an **Install in Grok Build** button that adds the server for you.
 
-> If you encounter issues connecting to a streamable HTTP server, check the Cursor documentation for updates on support for this transport.
+## Claude Code
 
-### Example: WindSurf
+_Source: [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)._
 
-Windsurf (Cascade) natively integrates with MCP, allowing you to add MCP servers as plugins. You can add BioContextAI Knowledgebase MCP or other MCP servers as follows:
+Run this command in a terminal to add the remote server for all your projects:
 
-1. Open the Plugin Store from the Cascade panel (Plugins icon in the top right) or go to Windsurf Settings > Cascade > Plugins.
-2. Search for the desired MCP plugin (official plugins have a blue checkmark) and click Install. If not listed, you can add it manually:
-   - Edit the raw `~/.codeium/windsurf/mcp_config.json` file.
-   - Add an entry for BioContextAI Knowledgebase MCP:
+<CodeBlock
+  language="bash"
+  value={`claude mcp add --scope user --transport http biocontext https://biocontext-kb.fastmcp.app/mcp`}
+/>
+
+Or add the local server:
+
+<CodeBlock language="bash" value={`claude mcp add --scope user --transport stdio biocontext_kb -- uvx biocontext_kb`} />
+
+Run `claude mcp list` to check that the server is connected.
+
+## Codex
+
+_Source: [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)._
+
+The Codex CLI, the Codex IDE extension and the ChatGPT desktop app share one MCP configuration in `~/.codex/config.toml`. Add the remote server with:
+
+<CodeBlock language="bash" value={`codex mcp add biocontext --url https://biocontext-kb.fastmcp.app/mcp`} />
+
+Or add the local server:
+
+<CodeBlock language="bash" value={`codex mcp add biocontext_kb -- uvx biocontext_kb`} />
+
+## Antigravity (formerly Gemini CLI)
+
+_Sources: [Antigravity MCP documentation](https://antigravity.google/docs/mcp), [Migrating from Gemini CLI](https://antigravity.google/docs/cli/gcli-migration)._
+
+Google replaced Gemini CLI with Antigravity in June 2026. The Antigravity CLI (`agy`) and the Antigravity app share one MCP configuration. Add the remote server with:
+
+<CodeBlock language="bash" value={`agy mcp add --type http biocontext https://biocontext-kb.fastmcp.app/mcp`} />
+
+You can also edit `~/.gemini/config/mcp_config.json` directly. Antigravity uses the `serverUrl` field for remote servers:
 
 <CodeBlock
   language="json"
-  value={`{
-  "mcpServers": {
-    "biocontext": {
-      "url": "https://biocontext-kb.fastmcp.app/mcp"
-    }
-  }
-}`}
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        biocontext: {
+          serverUrl: "https://biocontext-kb.fastmcp.app/mcp",
+        },
+      },
+    },
+    null,
+    2,
+  )}
 />
 
-3. For local servers, use the `command` and `args` fields as in other MCP clients.
-4. After adding a new MCP plugin, press the refresh button in Cascade to load the new tools.
-5. You can manage which tools are enabled for each plugin from the Tools tab or via Manage plugins in Windsurf Settings.
+If you still use Gemini CLI, add the server to `~/.gemini/settings.json` with the `httpUrl` field instead.
 
-> Windsurf supports both `stdio` and HTTP-based transports. For remote servers, use the streamable HTTP endpoint as shown above. If you encounter issues, check Windsurf documentation for updates on streamable HTTP support.
+## Devin Desktop (formerly Windsurf)
 
-For more details, see the [official MCP docs](https://modelcontextprotocol.io/) and [Windsurf documentation](https://codeium.com/windsurf).
+_Sources: [Devin Desktop MCP documentation](https://docs.devin.ai/desktop/devin-local/customizations), [Devin MCP configuration reference](https://docs.devin.ai/cli/extensibility/mcp/configuration)._
+
+Windsurf was renamed Devin Desktop in June 2026. Its local agent reads MCP servers from `~/.config/devin/mcp_config.json` on macOS and Linux, or from `%APPDATA%\devin\mcp_config.json` on Windows. Add the server there:
+
+<CodeBlock
+  language="json"
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        biocontext: {
+          url: "https://biocontext-kb.fastmcp.app/mcp",
+          transport: "http",
+        },
+      },
+    },
+    null,
+    2,
+  )}
+/>
+
+Then open the **Customize** page from the Agents window and click **MCPs** to check that the server is listed.
+
+## Zed
+
+_Source: [Zed MCP documentation](https://zed.dev/docs/ai/mcp)._
+
+Zed calls MCP servers "context servers". Run **zed: open settings file** from the command palette and add:
+
+<CodeBlock
+  language="json"
+  value={JSON.stringify(
+    {
+      context_servers: {
+        biocontext: {
+          url: "https://biocontext-kb.fastmcp.app/mcp",
+        },
+      },
+    },
+    null,
+    2,
+  )}
+/>
+
+You can also add the server under **Settings → AI → MCP Servers → Add Server**.
+
+## Other clients
+
+Most other MCP clients accept the common `mcpServers` format with `command` and `args` for local servers. The field name for remote servers differs between clients (`url`, `serverUrl` or `httpUrl`), so check your client&apos;s documentation.
 
 ## Troubleshooting
 
-- **Connection errors**: Check your internet connection and the server URL.
-- **No tools appearing**: Some clients require a restart after adding new servers.
-- **Query not working**: Ensure your question is within the scope of BioContextAI&apos;s capabilities. See the [BioContextAI documentation](https://biocontext.ai) for details.
+- **No tools appear:** Restart the client or reload its MCP servers, then check the client&apos;s MCP logs.
+- **`uvx` not found:** Install uv with Homebrew on macOS, or give the full path to `uvx` in the `command` field.
+- **Connection errors:** Check your internet connection and that the URL ends in `/mcp`.
+- **Questions return no results:** Ask about a specific database or identifier. See the [Knowledgebase MCP repository](https://github.com/biocontext-ai/knowledgebase-mcp) for the list of tools.
 
 ## More information
 
-- [Model Context Protocol: Client Quickstart](https://modelcontextprotocol.io/quickstart/client)
-- [BioContextAI documentation](https://biocontext.ai)
+- [Model Context Protocol documentation](https://modelcontextprotocol.io/)
+- [Add BioContextAI to chatbots](/docs/knowledgebase/chatbot)
+- [Using registry tools](/docs/registry/using-tools)

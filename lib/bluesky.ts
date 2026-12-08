@@ -1,14 +1,15 @@
+import { env } from "@/lib/env"
 import { logger } from "@/lib/monitoring"
 import { RegistryUpdateResult } from "@/types/api"
-import { AtpAgent, RichText } from "@atproto/api"
+import { Agent, CredentialSession, RichText } from "@atproto/api"
 import "server-only"
 
-let cachedAgent: AtpAgent | null = null
+let cachedAgent: Agent | null = null
 
-async function getAtpAgent(): Promise<AtpAgent | null> {
+async function getAgent(): Promise<Agent | null> {
   try {
-    const username = process.env.BLUESKY_USERNAME
-    const password = process.env.BLUESKY_PASSWORD
+    const username = env.BLUESKY_USERNAME
+    const password = env.BLUESKY_PASSWORD
 
     if (!username || !password) {
       logger.warn("Bluesky credentials not configured")
@@ -16,19 +17,19 @@ async function getAtpAgent(): Promise<AtpAgent | null> {
     }
 
     if (!cachedAgent) {
-      cachedAgent = new AtpAgent({
-        service: "https://bsky.social",
-      })
+      const session = new CredentialSession(new URL("https://bsky.social"))
 
-      await cachedAgent.login({
+      await session.login({
         identifier: username,
         password: password,
       })
+
+      cachedAgent = new Agent(session)
     }
 
     return cachedAgent
   } catch (error) {
-    logger.error("Failed to initialize AtpAgent", error instanceof Error ? error : new Error(String(error)))
+    logger.error("Failed to initialize Bluesky agent", error instanceof Error ? error : new Error(String(error)))
     cachedAgent = null
     return null
   }
@@ -42,7 +43,7 @@ export async function postToBluesky(post: { text: string }): Promise<boolean> {
   }
 
   try {
-    const agent = await getAtpAgent()
+    const agent = await getAgent()
 
     if (!agent) {
       return false

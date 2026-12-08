@@ -1,5 +1,16 @@
-import { createServerErrorResponse, createSuccessResponse } from "@/lib/api-response"
+import { createServerErrorResponse, createV1SuccessResponse } from "@/lib/api-response"
+import { CACHE_TAGS } from "@/lib/cache-tags"
 import { getAllMCPServers } from "@/lib/registry"
+import { cacheLife, cacheTag } from "next/cache"
+import { connection } from "next/server"
+
+async function getCachedServers() {
+  "use cache"
+  cacheLife("hours")
+  cacheTag(CACHE_TAGS.registryList)
+
+  return getAllMCPServers()
+}
 
 /**
  * GET /api/v1/registry
@@ -10,10 +21,12 @@ import { getAllMCPServers } from "@/lib/registry"
  * @returns Array of MCP servers with basic information and review summaries
  */
 export async function GET() {
-  try {
-    const servers = await getAllMCPServers()
+  await connection()
 
-    return createSuccessResponse(servers, {
+  try {
+    const servers = await getCachedServers()
+
+    return createV1SuccessResponse(servers, {
       version: "v1",
       total: servers.length,
     })

@@ -17,8 +17,8 @@ test.describe("Blog Page", () => {
     }
 
     // Check for blog posts or empty state
-    const blogPosts = page.locator(".bg-card")
-    const emptyState = page.locator("text=No blog posts")
+    const blogPosts = page.locator("main article")
+    const emptyState = page.getByRole("heading", { name: /No posts (yet|match)/ })
 
     // Either posts should be visible OR empty state should be shown
     const hasPosts = (await blogPosts.count()) > 0

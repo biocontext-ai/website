@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "Public API | BioContextAI Registry",
+  title: "Public API",
   description:
     "Access the BioContextAI registry programmatically through our experimental public API. Retrieve MCP server listings, details, and installation configurations.",
   keywords: ["BioContextAI API", "registry API", "MCP server API", "REST API", "OpenAPI", "programmatic access"],
@@ -14,11 +14,99 @@ export const metadata = {
 
 The BioContextAI registry provides a public REST API for programmatic access to MCP server listings, details, and installation configurations.
 
-## ⚠️ Experimental Status
+There are two versions of the API. If you build an MCP client or want to use BioContextAI in VS Code or GitHub Copilot, use the [MCP Registry API (v0.1)](#mcp-registry-api-v01), because it follows the specification of the official MCP Registry. The [BioContextAI API (v1)](#biocontextai-api-v1) is the original format, which includes reviews and README content.
 
-> **Important**: This API is currently experimental. The versioning scheme is not yet fixed and the API may break or change at any point without notice. Use at your own risk and be prepared to adapt to breaking changes. We plan to stabilize the API in future releases.
+## MCP Registry API (v0.1)
 
-## API Endpoints
+The v0.1 API implements the read-only part of the [generic MCP Registry API](https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/api/generic-registry-api.md). Every server is returned as a `server.json` document that follows the [2025-12-11 schema](https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json). Tools that already work with the official MCP Registry can therefore read BioContextAI without changes. How BioContextAI relates to the official registry, how servers get the verified status and how the hourly sync works is explained in [BioContextAI and the official MCP Registry](/docs/registry/mcp-registry).
+
+### Base URL
+
+```
+https://biocontext.ai/api
+```
+
+MCP clients append `/v0.1/servers` to this base URL themselves.
+
+### Endpoints
+
+| Endpoint                                                 | Returns                                              |
+| -------------------------------------------------------- | ---------------------------------------------------- |
+| `GET /api/v0.1/servers`                                  | One page of servers, sorted by name                  |
+| `GET /api/v0.1/servers/{serverName}/versions`            | The versions of one server (always exactly one)      |
+| `GET /api/v0.1/servers/{serverName}/versions/latest`     | One server (`latest` or the exact version string)    |
+| `GET /api/v0.1/x/ai.biocontext/tools/{serverName}`       | The tools BioContextAI found for a server, paginated |
+| `GET /api/v0.1/openapi.yaml` or `/api/v0.1/openapi.json` | The OpenAPI description of the v0.1 API              |
+
+The server name in the path should be URL-encoded (`io.github.biocontext-ai%2Fknowledgebase-mcp`), but an unencoded slash works too. The BioContextAI identifier (`biocontext-ai/knowledgebase-mcp`) also resolves to the same server.
+
+The list endpoint accepts these query parameters:
+
+- `limit`: the page size. The default is 30 and the maximum is 100.
+- `cursor`: the value of `metadata.nextCursor` from the previous page. When `nextCursor` is missing, you have reached the last page.
+- `search`: a case-insensitive text filter on the name, title, description and keywords.
+- `version`: `latest` returns every server, because each server has a single version. An exact version string returns only matching servers.
+- `updated_since`: an RFC 3339 timestamp. This filter is best-effort for now, because every registry import refreshes all entries.
+
+```bash
+curl "https://biocontext.ai/api/v0.1/servers?search=protein&limit=10"
+curl "https://biocontext.ai/api/v0.1/servers/io.github.biocontext-ai%2Fknowledgebase-mcp/versions/latest"
+```
+
+```json
+{
+  "servers": [
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.biocontext-ai/knowledgebase-mcp",
+        "title": "BioContextAI Knowledgebase MCP",
+        "description": "Short description of at most 100 characters",
+        "version": "0.0.0-bc.3f9a1c2b7d4e",
+        "repository": { "url": "https://github.com/biocontext-ai/knowledgebase-mcp", "source": "github" },
+        "packages": [
+          {
+            "registryType": "pypi",
+            "identifier": "biocontext_kb",
+            "runtimeHint": "uvx",
+            "transport": { "type": "stdio" }
+          }
+        ],
+        "remotes": [{ "type": "streamable-http", "url": "https://biocontext-kb.fastmcp.app/mcp" }],
+        "_meta": {
+          "ai.biocontext/registry": {
+            "verified": false,
+            "identifier": "biocontext-ai/knowledgebase-mcp",
+            "pageUrl": "https://biocontext.ai/registry/biocontext-ai/knowledgebase-mcp",
+            "description": "The full description"
+          }
+        }
+      },
+      "_meta": {
+        "ai.biocontext/registry": { "status": "active", "isLatest": true, "toolCount": 0, "githubStars": 0 }
+      }
+    }
+  ],
+  "metadata": { "count": 1, "nextCursor": "eyJhZnRlciI6Ii4uLiJ9" }
+}
+```
+
+### How BioContextAI data maps to server.json
+
+Most servers in the registry were never published to the official MCP Registry, so some fields are derived:
+
+- **Names**: If a server is published in the official MCP Registry, it keeps its official name and `verified` is `true`. Otherwise BioContextAI builds the name from the repository (`io.github.<owner>/<repo>`) and sets `verified` to `false`. Such a name is not registered with the official registry. The [matching rules](/docs/registry/mcp-registry#how-biocontextai-finds-a-server-in-the-official-registry) explain when a server counts as published.
+- **Descriptions**: The `description` field allows at most 100 characters, so longer descriptions are shortened at a word boundary. The full text is in `_meta["ai.biocontext/registry"].description`.
+- **Versions**: BioContextAI keeps one version per server. If the server is published in the official MCP Registry, it uses the official version. Otherwise the version string looks like `0.0.0-bc.<hash>` and changes whenever the entry changes.
+- **Status**: If the official MCP Registry marks a server as deprecated, its `status` is `deprecated` and `statusMessage` gives the reason. The matching official entry is under `_meta["ai.biocontext/registry"].upstream`, and `updatedAt` changes only when the content or the official entry changes.
+- **Packages and remotes**: These come from the community-maintained installation data. If a configuration cannot be expressed reliably, it is left out, and the server page on biocontext.ai has the full instructions. Package versions are usually not pinned.
+- **Extra metadata**: License, maintainers, keywords, programming languages and the original installation configuration are under `server._meta["ai.biocontext/registry"]`. Review counts, GitHub stars and the number of tools are under the response-level `_meta["ai.biocontext/registry"]`.
+
+To use BioContextAI as the registry in VS Code and GitHub Copilot, or to point an AI agent at it, see [BioContextAI and the official MCP Registry](/docs/registry/mcp-registry#for-client-users-use-biocontextai-as-a-registry).
+
+## BioContextAI API (v1)
+
+> **Important**: The v1 API is experimental. Its versioning scheme is not yet fixed and it may change at any point without notice. Use at your own risk and be prepared to adapt to breaking changes. We plan to stabilize the API in future releases.
 
 ### Base URL
 
@@ -143,7 +231,7 @@ curl https://biocontext.ai/api/v1/registry/owner/repo/mcp.json
 
 ## Response Format
 
-All API responses (except `mcp.json` endpoints) follow a standardized format:
+All v1 API responses (except `mcp.json` endpoints) follow a standardized format. The v0.1 API uses the MCP Registry format shown above, and its errors look like `{ "error": "Server not found" }`.
 
 **Success Response:**
 
@@ -175,11 +263,14 @@ All API responses (except `mcp.json` endpoints) follow a standardized format:
 - `200` - Success
 - `400` - Bad Request (invalid parameters)
 - `404` - Not Found (server or resource not found)
+- `429` - Too Many Requests (v0.1 rate limit exceeded)
 - `500` - Server Error
 
 ## Rate Limiting
 
-Currently, there is no rate limiting on the public API. However, please use the API responsibly. We reserve the right to implement rate limiting in the future if necessary.
+The v0.1 API allows 1000 requests per hour from each IP address. If you exceed that, it answers with HTTP status `429` and a `Retry-After` header that says how many seconds to wait. Responses can be cached for a few minutes, so please cache them on your side as well instead of polling.
+
+The v1 API has no rate limit at the moment. Please use it responsibly, because we may add a limit later if necessary.
 
 ## Support
 
@@ -193,7 +284,6 @@ If you encounter issues or have questions about the API:
 We are actively working on stabilizing the API. Future improvements may include:
 
 - Stable versioning with deprecation notices
-- Pagination for list endpoints
 - Filtering and sorting options
 
 Stay tuned for updates!

@@ -1,9 +1,11 @@
 import { auth } from "@/auth"
+import BlogPostsSkeleton from "@/components/blog/blog-posts-skeleton"
 import BlogSearchInput from "@/components/blog/blog-search-input"
 import DeleteBlogPostButton from "@/components/blog/delete-blog-post-button"
+import { AuthorAvatar, getReadingTime, PostDate } from "@/components/blog/post-meta"
+import EmptyState from "@/components/empty-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Pagination,
   PaginationContent,
@@ -12,18 +14,16 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination"
-import { Skeleton } from "@/components/ui/skeleton"
 import { isUserAdmin } from "@/lib/auth"
 import { getBlogPosts } from "@/lib/blog"
-import { format } from "date-fns"
-import { CalendarDays, Clock, Edit, PlusCircle, User } from "lucide-react"
+import { Edit, Newspaper, PlusCircle } from "lucide-react"
 import type { Metadata } from "next"
 import { cacheLife, cacheTag } from "next/cache"
 import Link from "next/link"
 import { Suspense } from "react"
 
 export const metadata: Metadata = {
-  title: "Blog | BioContextAI",
+  title: "Blog",
   description:
     "Read the latest news, updates, and insights about biomedical Model Context Protocol servers, AI-driven research tools, and the BioContextAI community.",
   keywords: [
@@ -59,32 +59,7 @@ async function getCachedBlogPosts(
   return getBlogPosts(filters, pagination)
 }
 
-function BlogPostsSkeleton() {
-  return (
-    <div className="space-y-6">
-      {Array.from({ length: 6 }, (_, i) => (
-        <Card key={i}>
-          <CardHeader>
-            <Skeleton className="h-6 w-3/4" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center space-x-4 text-sm text-muted-foreground">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-4 w-32" />
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  )
-}
-
-async function BlogPostsList({ page, search }: { page: number; search?: string }) {
-  const session = await auth()
-  const isAdmin = session?.user?.id ? await isUserAdmin(session.user.id) : false
-
+async function BlogPostsList({ page, search, isAdmin }: { page: number; search?: string; isAdmin: boolean }) {
   const result = await getCachedBlogPosts(
     {
       published: !isAdmin ? true : undefined,
@@ -97,102 +72,86 @@ async function BlogPostsList({ page, search }: { page: number; search?: string }
 
   if (posts.length === 0) {
     return (
-      <div className="text-center py-12">
-        <h3 className="text-lg font-medium text-muted-foreground">
-          {search ? "No blog posts found matching your search." : "No blog posts available yet."}
-        </h3>
-        {search && (
-          <p className="text-sm text-muted-foreground mt-2">
-            Try adjusting your search terms or{" "}
-            <Link href="/blog" className="text-primary hover:underline">
-              view all posts
-            </Link>
-          </p>
-        )}
-      </div>
+      <EmptyState
+        icon={Newspaper}
+        title={search ? "No posts match your search" : "No posts yet"}
+        description={
+          search ? (
+            <>
+              Try a different word, or{" "}
+              <Link href="/blog" className="text-primary underline-offset-4 hover:underline">
+                see all posts
+              </Link>
+              .
+            </>
+          ) : (
+            "New posts will show up here."
+          )
+        }
+      />
     )
   }
 
   return (
     <>
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-1">
+      <ol className="divide-y border-y">
         {posts.map((post) => (
-          <Card key={post.id} className="group hover:shadow-lg transition-all duration-300 hover:bg-card/80 shadow-sm">
-            <CardHeader className="space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-3 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <CardTitle className="text-xl md:text-2xl leading-tight group-hover:text-primary transition-colors">
-                      <Link href={`/blog/${post.slug}`} className="line-clamp-2">
-                        {post.title}
-                      </Link>
-                    </CardTitle>
-                    {!post.published && (
-                      <Badge
-                        variant="secondary"
-                        className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200"
-                      >
-                        Draft
-                      </Badge>
-                    )}
-                  </div>
-                  {post.excerpt && (
-                    <CardDescription className="text-base leading-relaxed line-clamp-3">{post.excerpt}</CardDescription>
-                  )}
-                </div>
-                {isAdmin && (
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Link href={`/blog/edit/${post.id}`}>
-                      <Button variant="ghost" size="sm">
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                    </Link>
-                    <DeleteBlogPostButton postId={post.id} postTitle={post.title} variant="ghost" size="icon" />
-                  </div>
-                )}
+          <li key={post.id}>
+            <article className="group relative grid gap-2 py-8 sm:grid-cols-[8rem_1fr] sm:gap-8">
+              <div className="text-muted-foreground flex items-center gap-2 text-sm sm:flex-col sm:items-start sm:pt-1.5">
+                <PostDate post={post} />
+                {!post.published && <Badge variant="warning">Draft</Badge>}
               </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                <div className="flex items-center space-x-2 bg-accent/50 px-3 py-1 rounded-full">
-                  <User className="h-3 w-3" />
-                  <span className="font-medium">{post.author.name || post.author.email}</span>
-                </div>
-                <div className="flex items-center space-x-2 bg-accent/50 px-3 py-1 rounded-full">
-                  <CalendarDays className="h-3 w-3" />
-                  <span>
-                    {post.publishedAt
-                      ? format(new Date(post.publishedAt), "MMM d, yyyy")
-                      : format(new Date(post.createdAt), "MMM d, yyyy")}
-                  </span>
-                </div>
-                <div className="flex items-center space-x-2 bg-accent/50 px-3 py-1 rounded-full">
-                  <Clock className="h-3 w-3" />
-                  <span>{Math.ceil(post.content.split(" ").length / 200)} min read</span>
-                </div>
-              </div>
-              {post.keywords.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {post.keywords.slice(0, 5).map((keyword) => (
-                    <Badge
-                      key={keyword}
-                      variant="outline"
-                      className="text-xs bg-primary/5 border-primary/20 text-primary hover:bg-primary/10 transition-colors"
+              <div className="min-w-0">
+                <div className="flex items-start justify-between gap-4">
+                  <h2 className="group-hover:text-primary text-xl leading-snug font-semibold tracking-tight text-balance transition-colors sm:text-2xl">
+                    <Link
+                      href={`/blog/${post.slug}`}
+                      className="focus-visible:after:ring-ring after:absolute after:inset-0 focus-visible:outline-hidden focus-visible:after:rounded-lg focus-visible:after:ring-2"
                     >
-                      {keyword}
-                    </Badge>
-                  ))}
-                  {post.keywords.length > 5 && (
-                    <Badge variant="outline" className="text-xs bg-accent/50">
-                      +{post.keywords.length - 5} more
-                    </Badge>
+                      {post.title}
+                    </Link>
+                  </h2>
+                  {isAdmin && (
+                    <div className="relative z-10 flex shrink-0 items-center gap-1">
+                      <Button variant="ghost" size="icon" asChild>
+                        <Link href={`/blog/edit/${post.id}`} aria-label={`Edit ${post.title}`}>
+                          <Edit className="h-4 w-4" />
+                        </Link>
+                      </Button>
+                      <DeleteBlogPostButton postId={post.id} postTitle={post.title} variant="ghost" size="icon" />
+                    </div>
                   )}
                 </div>
-              )}
-            </CardContent>
-          </Card>
+                {post.excerpt && (
+                  <p className="text-muted-foreground mt-2 line-clamp-3 leading-relaxed">{post.excerpt}</p>
+                )}
+                <div className="text-muted-foreground mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                  {post.author.name && (
+                    <span className="text-foreground flex items-center gap-2 font-medium">
+                      <AuthorAvatar name={post.author.name} image={post.author.image} className="size-6" />
+                      {post.author.name}
+                    </span>
+                  )}
+                  {post.author.name && <span aria-hidden="true">·</span>}
+                  <span>{getReadingTime(post.content)} min read</span>
+                  {post.keywords.length > 0 && (
+                    <ul className="flex flex-wrap gap-1.5 sm:ml-auto" aria-label="Tags">
+                      {post.keywords.slice(0, 3).map((keyword) => (
+                        <li key={keyword}>
+                          <Badge variant="secondary" className="font-medium">
+                            {keyword}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </article>
+          </li>
         ))}
-      </div>
+      </ol>
 
       {totalPages > 1 && (
         <div className="mt-8 flex justify-center">
@@ -237,35 +196,32 @@ async function BlogPostsList({ page, search }: { page: number; search?: string }
 
 export default async function BlogPage(props: { searchParams: Promise<BlogPageSearchParams> }) {
   const searchParams = await props.searchParams
-  const page = parseInt(searchParams.page || "1", 10)
+  const page = Math.max(1, Number(searchParams.page) || 1)
   const search = searchParams.search
 
   const session = await auth()
   const isAdmin = session?.user?.id ? await isUserAdmin(session.user.id) : false
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-5xl">
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-y-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Blog</h1>
-          <p className="text-lg text-muted-foreground mt-2">Insights, tutorials, and updates from our team</p>
-        </div>
+    <div className="container mx-auto max-w-4xl px-4 py-8 sm:py-12">
+      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Blog</h1>
         {isAdmin && (
           <Button asChild>
             <Link href="/blog/create">
               <PlusCircle className="h-4 w-4" />
-              New Post
+              New post
             </Link>
           </Button>
         )}
-      </div>
+      </header>
 
-      <div className="mb-6">
+      <div className="mb-8">
         <BlogSearchInput />
       </div>
 
       <Suspense fallback={<BlogPostsSkeleton />}>
-        <BlogPostsList page={page} search={search} />
+        <BlogPostsList page={page} search={search} isAdmin={isAdmin} />
       </Suspense>
     </div>
   )

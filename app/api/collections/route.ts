@@ -3,10 +3,10 @@ import { createCollection } from "@/lib/collections"
 import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { getRequestContext, logger } from "@/lib/monitoring"
 import { checkUserRateLimit, createRateLimitError, RATE_LIMITS } from "@/lib/rate-limiting"
+import { readJson } from "@/lib/request-body"
 import { NextRequest } from "next/server"
 import { z } from "zod"
 
-// Enhanced collection validation schema
 const collectionSchema = z.object({
   name: z
     .string()
@@ -41,17 +41,13 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
   logger.apiRequest("POST", "/api/collections", { ...context, userId: user.id })
 
   try {
-    // Check rate limit
     const rateLimitResult = await checkUserRateLimit(user.id, RATE_LIMITS.COLLECTIONS)
     if (!rateLimitResult.allowed) {
       logger.warn("Collection rate limit exceeded", { userId: user.id, ...rateLimitResult })
       return createRateLimitError(rateLimitResult)
     }
 
-    const body = await request.json()
-
-    // Validate with enhanced schema
-    const validatedData = collectionSchema.parse(body)
+    const validatedData = collectionSchema.parse(await readJson(request))
 
     const collection = await createCollection({
       name: validatedData.name,

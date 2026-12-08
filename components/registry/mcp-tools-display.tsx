@@ -1,5 +1,3 @@
-"use client"
-
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -26,9 +24,11 @@ export function McpToolsDisplay({ tools, serverName }: McpToolsDisplayProps) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Wrench className="h-5 w-5" />
-            MCP Tools
+          <CardTitle className="flex items-center gap-2 text-xl" asChild>
+            <h2>
+              <Wrench className="size-5" aria-hidden />
+              Tools
+            </h2>
           </CardTitle>
           <CardDescription>No tools available for this MCP server.</CardDescription>
         </CardHeader>
@@ -88,10 +88,14 @@ export function McpToolsDisplay({ tools, serverName }: McpToolsDisplayProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Wrench className="h-5 w-5" />
-          MCP Tools
-          <Badge variant="secondary">{tools.length}</Badge>
+        <CardTitle className="flex items-center gap-2 text-xl" asChild>
+          <h2>
+            <Wrench className="size-5" aria-hidden />
+            Tools
+            <Badge variant="secondary" className="tabular-nums">
+              {tools.length}
+            </Badge>
+          </h2>
         </CardTitle>
         <CardDescription>
           Available tools for {serverName}. Last updated {formatDate(tools[0]?.lastChecked || new Date())}.
@@ -105,12 +109,12 @@ export function McpToolsDisplay({ tools, serverName }: McpToolsDisplayProps) {
 
             return (
               <AccordionItem key={tool.id} value={`tool-${index}`}>
-                <AccordionTrigger className="hover:no-underline min-w-0">
-                  <div className="flex flex-col lg:flex-row lg:items-center gap-2 text-left min-w-0 flex-1 overflow-hidden pr-4">
-                    <Code className="h-4 w-4 text-muted-foreground hidden lg:block flex-shrink-0" />
-                    <div className="font-medium min-w-0 flex-shrink-0 truncate">{tool.name}</div>
+                <AccordionTrigger className="min-w-0 hover:no-underline">
+                  <div className="flex min-w-0 flex-1 flex-col gap-2 overflow-hidden pr-4 text-left lg:flex-row lg:items-center">
+                    <Code className="text-muted-foreground hidden h-4 w-4 shrink-0 lg:block" />
+                    <div className="min-w-0 shrink-0 truncate font-medium">{tool.name}</div>
                     {tool.description && (
-                      <div className="text-sm text-muted-foreground min-w-0 flex-1 truncate">
+                      <div className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
                         {tool.description.length > 60 ? `${tool.description.substring(0, 60)}...` : tool.description}
                       </div>
                     )}
@@ -120,20 +124,20 @@ export function McpToolsDisplay({ tools, serverName }: McpToolsDisplayProps) {
                   <div className="space-y-4">
                     {tool.description && (
                       <div>
-                        <h4 className="font-medium text-sm mb-1">Description</h4>
-                        <p className="text-sm text-muted-foreground">{tool.description}</p>
+                        <h4 className="mb-1 text-sm font-medium">Description</h4>
+                        <p className="text-muted-foreground text-sm">{tool.description}</p>
                       </div>
                     )}
 
                     {inputSchema && (
                       <div>
-                        <h4 className="font-medium text-sm mb-2">Input Parameters</h4>
+                        <h4 className="mb-2 text-sm font-medium">Input Parameters</h4>
                         {schemaProperties.length > 0 ? (
                           <div className="space-y-2">
                             {schemaProperties.map((prop) => (
-                              <div key={prop.name} className="border rounded-md p-3 bg-muted/50">
-                                <div className="flex items-center gap-2 mb-1">
-                                  <code className="text-sm font-mono bg-muted px-1 py-0.5 rounded">{prop.name}</code>
+                              <div key={prop.name} className="bg-muted/50 rounded-md border p-3">
+                                <div className="mb-1 flex items-center gap-2">
+                                  <code className="bg-muted rounded px-1 py-0.5 font-mono text-sm">{prop.name}</code>
                                   <Badge variant="outline" className="text-xs">
                                     {prop.type}
                                   </Badge>
@@ -144,13 +148,13 @@ export function McpToolsDisplay({ tools, serverName }: McpToolsDisplayProps) {
                                   )}
                                 </div>
                                 {prop.description && (
-                                  <p className="text-xs text-muted-foreground mt-1">{prop.description}</p>
+                                  <p className="text-muted-foreground mt-1 text-xs">{prop.description}</p>
                                 )}
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <div className="text-sm text-muted-foreground">
+                          <div className="text-muted-foreground text-sm">
                             Schema type: <Badge variant="outline">{formatSchemaType(inputSchema)}</Badge>
                           </div>
                         )}
@@ -158,7 +162,7 @@ export function McpToolsDisplay({ tools, serverName }: McpToolsDisplayProps) {
                     )}
 
                     {!inputSchema && (
-                      <div className="text-sm text-muted-foreground">No input schema available for this tool.</div>
+                      <div className="text-muted-foreground text-sm">No input schema available for this tool.</div>
                     )}
                   </div>
                 </AccordionContent>

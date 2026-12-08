@@ -1,10 +1,10 @@
-import { getMCPServerWithReviews } from "@/lib/registry"
 import {
-  createSuccessResponse,
   createBadRequestResponse,
   createNotFoundResponse,
   createServerErrorResponse,
+  createV1SuccessResponse,
 } from "@/lib/api-response"
+import { getMCPServerWithReviews } from "@/lib/registry"
 import { NextRequest } from "next/server"
 
 /**
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return createNotFoundResponse("MCP server not found", "v1")
     }
 
-    return createSuccessResponse(serverData, { version: "v1" })
+    return createV1SuccessResponse(serverData, { version: "v1" })
   } catch (error) {
     console.error("Error fetching MCP server details:", error)
     return createServerErrorResponse("Failed to fetch MCP server details", "v1")

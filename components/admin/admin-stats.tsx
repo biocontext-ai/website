@@ -4,10 +4,10 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useToast } from "@/hooks/use-toast"
 import { McpServerStats, ModelUsageStats, PeriodStats, StatsResponse } from "@/types/api"
 import { BarChart3, Brain, MessageSquare, Server, Users } from "lucide-react"
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 
 function StatCard({
   title,
@@ -24,11 +24,11 @@ function StatCard({
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" />
+        <Icon className="text-muted-foreground h-4 w-4" />
       </CardHeader>
       <CardContent>
         <div className="text-2xl font-bold">{value.toLocaleString()}</div>
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <p className="text-muted-foreground text-xs">{description}</p>
       </CardContent>
     </Card>
   )
@@ -39,7 +39,7 @@ function ModelUsageCard({ models }: { models: ModelUsageStats[] }) {
     return (
       <Card>
         <CardContent className="pt-6">
-          <p className="text-center text-muted-foreground">No model usage recorded in this period</p>
+          <p className="text-muted-foreground text-center">No model usage recorded in this period</p>
         </CardContent>
       </Card>
     )
@@ -54,19 +54,19 @@ function ModelUsageCard({ models }: { models: ModelUsageStats[] }) {
       <CardContent>
         <div className="space-y-2">
           {models.map((model, index) => (
-            <div key={index} className="flex items-center justify-between px-4 py-3 rounded-md bg-muted/30">
+            <div key={index} className="bg-muted/30 flex items-center justify-between rounded-md px-4 py-3">
               <div className="flex items-center space-x-2">
-                <Brain className="h-4 w-4 text-muted-foreground" />
+                <Brain className="text-muted-foreground h-4 w-4" />
                 <span className="font-medium">{model.modelName}</span>
               </div>
               <div className="flex items-center space-x-6">
                 <div className="text-right">
                   <div className="text-sm font-semibold">{model.totalCalls.toLocaleString()}</div>
-                  <div className="text-xs text-muted-foreground">calls</div>
+                  <div className="text-muted-foreground text-xs">calls</div>
                 </div>
                 <div className="text-right">
                   <div className="text-sm font-semibold">{model.totalTokens.toLocaleString()}</div>
-                  <div className="text-xs text-muted-foreground">tokens</div>
+                  <div className="text-muted-foreground text-xs">tokens</div>
                 </div>
               </div>
             </div>
@@ -82,7 +82,7 @@ function McpServerAccordion({ servers }: { servers: McpServerStats[] }) {
     return (
       <Card>
         <CardContent className="pt-6">
-          <p className="text-center text-muted-foreground">No tool calls recorded in this period</p>
+          <p className="text-muted-foreground text-center">No tool calls recorded in this period</p>
         </CardContent>
       </Card>
     )
@@ -99,30 +99,30 @@ function McpServerAccordion({ servers }: { servers: McpServerStats[] }) {
           {servers.map((server, index) => (
             <AccordionItem key={server.id} value={`server-${index}`}>
               <AccordionTrigger className="hover:no-underline">
-                <div className="flex items-center justify-between w-full pr-4">
+                <div className="flex w-full items-center justify-between pr-4">
                   <div className="flex items-center space-x-2">
-                    <Server className="h-4 w-4 text-muted-foreground" />
+                    <Server className="text-muted-foreground h-4 w-4" />
                     <span className="font-medium">{server.name}</span>
-                    <span className="text-xs text-muted-foreground">({server.identifier})</span>
+                    <span className="text-muted-foreground text-xs">({server.identifier})</span>
                   </div>
                   <div className="flex items-center space-x-2">
                     <span className="text-sm font-semibold">{server.totalCalls.toLocaleString()}</span>
-                    <span className="text-xs text-muted-foreground">calls</span>
+                    <span className="text-muted-foreground text-xs">calls</span>
                   </div>
                 </div>
               </AccordionTrigger>
               <AccordionContent>
                 <div className="space-y-2 pt-2">
                   {server.toolCalls.length === 0 ? (
-                    <p className="text-sm text-muted-foreground pl-6">No tool calls recorded</p>
+                    <p className="text-muted-foreground pl-6 text-sm">No tool calls recorded</p>
                   ) : (
                     <div className="space-y-1">
                       {server.toolCalls.map((tool, toolIndex) => (
                         <div
                           key={toolIndex}
-                          className="flex items-center justify-between px-6 py-2 rounded-md hover:bg-muted/50"
+                          className="hover:bg-muted/50 flex items-center justify-between rounded-md px-6 py-2"
                         >
-                          <span className="text-sm font-mono">{tool.toolName}</span>
+                          <span className="font-mono text-sm">{tool.toolName}</span>
                           <span className="text-sm font-medium">{tool.count.toLocaleString()}</span>
                         </div>
                       ))}
@@ -177,7 +177,7 @@ function LoadingSkeleton() {
               <Skeleton className="h-4 w-24" />
             </CardHeader>
             <CardContent>
-              <Skeleton className="h-8 w-16 mb-2" />
+              <Skeleton className="mb-2 h-8 w-16" />
               <Skeleton className="h-3 w-32" />
             </CardContent>
           </Card>
@@ -186,7 +186,7 @@ function LoadingSkeleton() {
       <Card>
         <CardHeader>
           <Skeleton className="h-6 w-48" />
-          <Skeleton className="h-4 w-64 mt-2" />
+          <Skeleton className="mt-2 h-4 w-64" />
         </CardHeader>
         <CardContent>
           <Skeleton className="h-32 w-full" />
@@ -199,7 +199,6 @@ function LoadingSkeleton() {
 export default function AdminStats() {
   const [stats, setStats] = useState<StatsResponse | null>(null)
   const [loading, setLoading] = useState(true)
-  const { toast } = useToast()
 
   useEffect(() => {
     async function fetchStats() {
@@ -212,18 +211,14 @@ export default function AdminStats() {
         setStats(data)
       } catch (error) {
         console.error("Error fetching stats:", error)
-        toast({
-          title: "Error",
-          description: "Failed to load statistics. Please try again.",
-          variant: "destructive",
-        })
+        toast.error("Could not load the statistics")
       } finally {
         setLoading(false)
       }
     }
 
-    fetchStats()
-  }, [toast])
+    void fetchStats()
+  }, [])
 
   if (loading) {
     return <LoadingSkeleton />
@@ -233,7 +228,7 @@ export default function AdminStats() {
     return (
       <Card>
         <CardContent className="pt-6">
-          <p className="text-center text-muted-foreground">Failed to load statistics</p>
+          <p className="text-muted-foreground text-center">Failed to load statistics</p>
         </CardContent>
       </Card>
     )

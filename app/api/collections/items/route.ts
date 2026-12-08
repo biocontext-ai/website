@@ -3,27 +3,22 @@ import { addToCollections, getOrCreateDefaultCollection, removeFromCollection } 
 import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { logger } from "@/lib/monitoring"
 import { prisma } from "@/lib/prisma"
-import { isCollectionItemRequest } from "@/types/api"
-import { NextRequest } from "next/server"
+import { readJson } from "@/lib/request-body"
+import { NextRequest, NextResponse } from "next/server"
+import { z } from "zod"
 
-// Add MCP server to collections
+const collectionItemSchema = z.object({
+  mcpServerId: z.string().trim().min(1, "MCP server ID is required").max(255),
+  collectionIds: z.array(z.string().min(1).max(64)).max(50, "Too many collections"),
+  notes: z.string().trim().max(1000, "Notes must be 1000 characters or less").optional(),
+})
+
 export const POST = createAuthHandler(async (request: NextRequest, user) => {
   logger.apiRequest("POST", "/api/collections/items")
 
   try {
-    const body = await request.json()
+    const { mcpServerId, collectionIds, notes } = collectionItemSchema.parse(await readJson(request))
 
-    if (!isCollectionItemRequest(body)) {
-      return createErrorResponse("Invalid request format")
-    }
-
-    const { mcpServerId, collectionIds, notes } = body
-
-    if (!mcpServerId) {
-      return createErrorResponse("MCP server ID is required")
-    }
-
-    // Find the MCP server by identifier or ID
     const mcpServer = await prisma.mcpServer.findFirst({
       where: {
         OR: [{ id: mcpServerId }, { identifier: mcpServerId }],
@@ -31,18 +26,16 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
     })
 
     if (!mcpServer) {
-      return createErrorResponse("MCP server not found")
+      return NextResponse.json({ error: "MCP server not found" }, { status: 404 })
     }
 
-    let finalCollectionIds = collectionIds
+    let finalCollectionIds = [...new Set(collectionIds)]
 
-    // If no collections specified, add to default collection
-    if (!collectionIds || collectionIds.length === 0) {
+    if (finalCollectionIds.length === 0) {
       const defaultCollection = await getOrCreateDefaultCollection(user.id)
       finalCollectionIds = [defaultCollection.id]
     }
 
-    // Verify user owns all specified collections
     const collections = await prisma.collection.findMany({
       where: {
         id: { in: finalCollectionIds },
@@ -51,11 +44,11 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
     })
 
     if (collections.length !== finalCollectionIds.length) {
-      return createErrorResponse("Some collections not found or not owned by user")
+      return NextResponse.json({ error: "Some collections not found or not owned by user" }, { status: 404 })
     }
 
     const items = await addToCollections({
-      mcpServerId: mcpServer.id, // Use the actual DB ID
+      mcpServerId: mcpServer.id,
       collectionIds: finalCollectionIds,
       notes,
     })
@@ -75,7 +68,6 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
   }
 })
 
-// Remove MCP server from collection
 export const DELETE = createAuthHandler(async (request: NextRequest, user) => {
   logger.apiRequest("DELETE", "/api/collections/items")
 
@@ -85,10 +77,9 @@ export const DELETE = createAuthHandler(async (request: NextRequest, user) => {
     const collectionId = url.searchParams.get("collectionId")
 
     if (!mcpServerId || !collectionId) {
-      return createErrorResponse("MCP server ID and collection ID are required")
+      return NextResponse.json({ error: "MCP server ID and collection ID are required" }, { status: 400 })
     }
 
-    // Verify user owns the collection
     const collection = await prisma.collection.findUnique({
       where: {
         id: collectionId,
@@ -97,7 +88,7 @@ export const DELETE = createAuthHandler(async (request: NextRequest, user) => {
     })
 
     if (!collection) {
-      return createErrorResponse("Collection not found or not owned by user")
+      return NextResponse.json({ error: "Collection not found or not owned by user" }, { status: 404 })
     }
 
     await removeFromCollection({

@@ -73,15 +73,16 @@ export default function ClientComponent() {
 
 #### Data Fetching
 - Fetch in server components or server actions
-- Use `auth()` for session data in server components
-- Use `useSession()` from `next-auth/react` in client components
+- Use `auth()` from `@/auth` (a thin better-auth wrapper) for session data in server components
+- Use `useSession()` from `@/lib/auth-client` in client components; use `authClient` from the same module for sign-in and sign-out
 - Filter sensitive data before passing to client
 
 ### UI & Design System
 
 #### shadcn/ui + Radix UI
 - **All UI components** use shadcn/ui from `@/components/ui/*`
-- **Available components**: button, card, dialog, dropdown-menu, form, input, label, select, separator, tabs, toast, tooltip, alert, badge, checkbox, sheet, skeleton, switch, textarea, alert-dialog, navigation-menu, pagination, progress, accordion, avatar, collapsible, sidebar, sonner
+- **Available components**: accordion, alert, alert-dialog, avatar, badge, breadcrumb, button, card, checkbox, dialog, dropdown-menu, form, input, label, navigation-menu, pagination, select, separator, sheet, sidebar, skeleton, sonner, switch, tabs, textarea, tooltip
+- **Chat UI**: shadcn AI Elements live in `components/ai-elements/*`
 - **Styling**: Tailwind CSS with CSS variables for theming
 - **Icons**: Use `lucide-react` for all icons
 
@@ -96,94 +97,76 @@ export default function ClientComponent() {
 #### Route Structure
 ```typescript
 // app/api/resource/route.ts
-import { auth } from "@/auth"
-import { createErrorResponse, createSuccessResponse } from "@/lib/api-response"
+import { createAuthHandler } from "@/lib/auth"
+import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { prisma } from "@/lib/prisma"
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
 import { z } from "zod"
 
-// Validation schema
 const requestSchema = z.object({
   field: z.string().min(1),
 })
 
-export async function POST(request: NextRequest) {
+export const POST = createAuthHandler(async (request: NextRequest, user) => {
   try {
-    // 1. Auth check
-    const session = await auth()
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Authentication required" }, { status: 401 })
-    }
-
-    // 2. Parse & validate
-    const body = await request.json()
-    const validated = requestSchema.parse(body)
-
-    // 3. Business logic
+    const validated = requestSchema.parse(await request.json())
     const result = await prisma.model.create({
-      data: validated,
+      data: { ...validated, userId: user.id },
     })
-
-    // 4. Return response
-    return NextResponse.json({ success: true, data: result })
+    return createSuccessResponse({ data: result }, 201)
   } catch (error) {
-    // Use standard error handling
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validation error", details: error.errors }, { status: 400 })
-    }
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+    return createErrorResponse(error, "Failed to create resource")
   }
-}
+})
 ```
 
 #### Authentication Patterns
-- Use `requireAuth()` for protected routes
-- Use `requireAdmin()` for admin-only routes
-- Use `createAuthHandler()` wrapper for consistent auth handling
+- Wrap protected routes in `createAuthHandler()` from `@/lib/auth`; pass `true` as second argument for admin-only routes
 - Use `getOptionalAuth()` for routes where auth is optional
 
 #### Error Handling
 - Import from `@/lib/error-handling` for consistent error responses
 - Use `createErrorResponse()` utility for API errors
-- Always handle Zod validation errors explicitly
+- `createErrorResponse()` turns Zod errors into a 400 response with field details
 - Log errors but don't expose internals to clients
 
 #### Rate Limiting
 - Import rate limit configs from `@/lib/rate-limiting`
-- Use predefined limits: `RATE_LIMITS.CHAT_FREE`, `RATE_LIMITS.REVIEWS`, etc.
+- Use predefined limits: `RATE_LIMITS.REVIEWS`, `RATE_LIMITS.COLLECTIONS`, etc.
 - Check rate limits before expensive operations
 - Return 429 with reset time when exceeded
 
 ### Database (Prisma)
 
-#### Database Environments
+#### Databases
 
-- **Development**: `biocontext_dev` - Use `npx prisma migrate dev`
-- **Staging**: `biocontext_staging` - Use `npx prisma migrate deploy`
-- **Production**: `biocontext-ai-prod` - Use `npx prisma migrate deploy`
+- **Development**: a local Postgres 17 container from `docker-compose.yml` (port 5435). `.env.local` and `.env.test` point at it, so local work never touches production.
+  - `npm run db:up` starts it and `npm run db:down` stops it (the data volume survives).
+  - `npm run db:seed` replaces the local database with a read-only copy of production. It reads `REMOTE_DATABASE_URL` from the gitignored `.env.remote` and scrubs OAuth tokens, sessions, verification tokens and user emails.
+  - `npm run db:migrate` applies pending migrations, but only to the local container.
+- **Production**: changed only through `npx prisma migrate deploy`, which a maintainer runs by hand after taking a backup and rehearsing the same migrations on a fresh `db:seed` copy. Agents never connect to production and never read `.env.remote`.
 
 ##### Workflow
 
-1. **Local development**: Make schema changes, run `npx prisma migrate dev --create-only --name description`
-2. **Deploy to staging**: Push code, ask the user to run `npx prisma migrate deploy` with staging DATABASE_URL
-3. **Deploy to production**: After staging verification, ask the user to run `npx prisma migrate deploy` with production DATABASE_URL
-
-#### Example
+1. Change `prisma/schema.prisma`, then create the migration without applying it: `npx prisma migrate dev --create-only --name description` (uses the local shadow database).
+2. Review the generated SQL, apply it locally with `npm run db:migrate`, and run the app and tests against the local copy.
+3. Ask a maintainer to back up production and run `npx prisma migrate deploy` with the production `DATABASE_URL`.
 
 ```bash
-# Always create migrations with --create-only
+npx prisma migrate status   # must report localhost:5435 before any database command
 npx prisma migrate dev --create-only --name descriptive_migration_name
+npm run db:migrate
 
-# Never run these without user approval:
-# npx prisma migrate dev (applies migration)
+# Never run without explicit approval:
+# npx prisma migrate dev (applies migrations)
 # npx prisma migrate reset (destructive)
 ```
 
 ##### Important
-- AWLAYS use `--create-only`
-- NEVER use `migrate dev` on staging or production
-- ALWAYS use `migrate deploy` for staging and production
-- Shadow database is only used in development
+- ALWAYS create migrations with `--create-only`
+- NEVER run `migrate dev`, `migrate reset` or `db push` against anything but the local container
+- Production only ever receives `migrate deploy`, after a backup and a rehearsal on the local copy
+- Write migrations so the previous release still runs against the new schema (add first, remove in a later release)
 
 #### Schema Patterns
 - All models have `id`, `createdAt`, `updatedAt`
@@ -219,18 +202,17 @@ await prisma.$transaction([
 - **Required vars**:
   - `NEXT_PUBLIC_BASE_URL`: Public URL
   - `DATABASE_URL`: Postgres connection
-  - `AUTH_SECRET`: Auth.js secret (32+ chars)
+  - `AUTH_SECRET`: Better Auth signing and encryption secret (32+ chars)
   - `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`: OAuth
   - `AUTH_LINKEDIN_ID`, `AUTH_LINKEDIN_SECRET`: OAuth
   - `GITHUB_TOKEN`: API access
-  - `GEMINI_API_KEY`: AI features
   - `CRON_SECRET`: Cron job auth
 - **Never hardcode secrets** in code or commit to git
 
 ### Security Headers
 - CSP configured in `next.config.ts`
 - Security headers: X-Frame-Options, X-Content-Type-Options, HSTS, etc.
-- Content sanitization using `isomorphic-dompurify` and `sanitize-html`
+- Content sanitization using `rehype-sanitize`
 - Rate limiting on public endpoints
 
 ---
@@ -291,6 +273,13 @@ npm run build        # Production build
 npm run start        # Start production server
 ```
 
+### Deployment
+- The site runs as a Docker image (`Dockerfile`, Next.js `output: "standalone"`) behind a reverse proxy, with the public domain proxied through Cloudflare. It does not depend on any hosting platform's runtime features.
+- `lib/client-ip.ts` takes the connecting address from the rightmost `X-Forwarded-For` entry, which the reverse proxy always appends, and uses `X-Real-IP` only when no `X-Forwarded-For` header is present. It trusts `CF-Connecting-IP` only when the connecting address is in Cloudflare's published ranges; `TRUST_PROXY_MODE` (`cloudflare` default, `proxy`, `none`) changes this. Per-IP rate limits key IPv6 clients on their /64 prefix. Never read client IPs from headers directly.
+- `next build` must not need the production database: keep database reads in request-time `"use cache"` functions or behind `connection()`/`Suspense`, so prerendering never queries it.
+- Scheduled jobs are plain HTTP calls from an external scheduler with `Authorization: Bearer $CRON_SECRET`. Every cron route calls `verifyCronRequest` from `lib/cron.ts`; the endpoints are listed in `README.md`.
+- Health checks use `GET /api/health` (503 when the database is unreachable).
+
 ---
 
 ## Architecture Guidelines
@@ -299,7 +288,7 @@ npm run start        # Start production server
 - **File-based routing**: `app/` directory
 - **Route groups**: Use `(group)` for organization without affecting URL
 - **API routes**: `app/api/*/route.ts` with named exports (GET, POST, etc.)
-- **Middleware**: Auth middleware in `middleware.ts`
+- **Proxy**: Session handling and request rewrites in `proxy.ts` (Next.js 16 replacement for `middleware.ts`)
 - **Metadata**: Export `metadata` and `viewport` from page components
 
 ### State Management
@@ -311,13 +300,13 @@ npm run start        # Start production server
 ### AI & Chat
 - **Vercel AI SDK**: For streaming chat responses
 - **MCP (Model Context Protocol)**: Integration for biomedical context
-- **Providers**: Anthropic, Google (Gemini), OpenAI via `@ai-sdk/*`
+- **Providers**: Anthropic, Google (Gemini), OpenAI and Groq via `@ai-sdk/*`
+- **Bring your own key**: The chat has no server-side model key. Every request carries the user's own key for the selected model's provider, which stays in the browser's local storage and is only passed through to the provider. A request without a key gets the `missing_api_key` error.
 
 ### MDX & Documentation
 - **MDX support**: `@next/mdx` with remark/rehype plugins
 - **Plugins in use**:
   - `remark-gfm`: GitHub Flavored Markdown
-  - `remark-math`, `rehype-katex`: Math rendering
   - `remark-breaks`: Line breaks
   - `rehype-sanitize`: XSS prevention
   - `rehype-github-alerts`: Alert blocks

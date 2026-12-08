@@ -31,3 +31,5 @@ test-results
 .claude
 .agents
 skills-lock.json
+CREATED_PATHS.md
+.env.remote

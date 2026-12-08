@@ -35,7 +35,7 @@ Steps to reproduce the behavior:
 
 ## Component/Feature Area
 **Select the area where the bug occurs:**
-- [ ] Authentication/Auth.js
+- [ ] Authentication/Better Auth
 - [ ] Registry/MCP Servers
 - [ ] Chat/AI Integration
 - [ ] Blog/Content Management

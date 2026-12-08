@@ -48,17 +48,19 @@ export default function ServerCollections({ serverId, serverName }: ServerCollec
   }, [serverId])
 
   useEffect(() => {
-    loadCollections()
+    void loadCollections()
   }, [loadCollections])
 
   if (loading) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Collections</CardTitle>
+          <CardTitle className="text-lg" asChild>
+            <h2>Collections</h2>
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">Loading collections...</p>
+          <p className="text-muted-foreground text-sm">Loading collections...</p>
         </CardContent>
       </Card>
     )
@@ -68,13 +70,15 @@ export default function ServerCollections({ serverId, serverName }: ServerCollec
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <BookmarkIcon className="h-5 w-5" />
-            Collections
+          <CardTitle className="flex items-center gap-2 text-lg" asChild>
+            <h2>
+              <BookmarkIcon className="h-5 w-5" aria-hidden="true" />
+              Collections
+            </h2>
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             This server hasn&apos;t been added to any public collections yet.
           </p>
         </CardContent>
@@ -88,44 +92,48 @@ export default function ServerCollections({ serverId, serverName }: ServerCollec
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg flex items-center gap-2">
-          <BookmarkIcon className="h-5 w-5" />
-          Collections ({collections.length})
+        <CardTitle className="flex items-center gap-2 text-lg" asChild>
+          <h2>
+            <BookmarkIcon className="h-5 w-5" aria-hidden="true" />
+            Collections ({collections.length})
+          </h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {publicCollections.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+            <h3 className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
               <Globe className="h-4 w-4" />
               Public Collections ({publicCollections.length})
-            </h4>
+            </h3>
             <div className="space-y-2">
               {publicCollections.map((collection) => (
                 <Link
                   key={collection.id}
                   href={`/collection/${collection.slug}`}
-                  className="block p-3 rounded-lg border border-border/50 hover:border-border hover:bg-muted/30 transition-colors"
+                  className="border-border/50 hover:border-border hover:bg-muted/30 block rounded-lg border p-3 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <h5 className="font-medium text-sm line-clamp-1">{collection.name}</h5>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="line-clamp-1 text-sm font-medium">{collection.name}</h4>
                       {collection.description && (
-                        <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{collection.description}</p>
+                        <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">{collection.description}</p>
                       )}
-                      <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
+                      <div className="text-muted-foreground mt-2 flex items-center gap-3 text-xs">
                         <div className="flex items-center gap-1">
                           <User className="h-3 w-3" />
                           <span>{collection.owner.name || "Anonymous"}</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <BookmarkIcon className="h-3 w-3" />
-                          <span>{collection._count.items} servers</span>
+                          <span>
+                            {collection._count.items} {collection._count.items === 1 ? "server" : "servers"}
+                          </span>
                         </div>
                       </div>
                     </div>
                     <Badge variant="default" className="shrink-0">
-                      <Globe className="h-3 w-3 mr-1" />
+                      <Globe className="mr-1 h-3 w-3" />
                       Public
                     </Badge>
                   </div>
@@ -137,30 +145,32 @@ export default function ServerCollections({ serverId, serverName }: ServerCollec
 
         {privateCollections.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+            <h3 className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
               <Lock className="h-4 w-4" />
               Your Private Collections ({privateCollections.length})
-            </h4>
+            </h3>
             <div className="space-y-2">
               {privateCollections.map((collection) => (
                 <Link
                   key={collection.id}
                   href={`/collection/${collection.slug}`}
-                  className="block p-3 rounded-lg border border-border/50 hover:border-border hover:bg-muted/30 transition-colors"
+                  className="border-border/50 hover:border-border hover:bg-muted/30 block rounded-lg border p-3 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <h5 className="font-medium text-sm line-clamp-1">{collection.name}</h5>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="line-clamp-1 text-sm font-medium">{collection.name}</h4>
                       {collection.description && (
-                        <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{collection.description}</p>
+                        <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">{collection.description}</p>
                       )}
-                      <div className="flex items-center gap-1 mt-2 text-xs text-muted-foreground">
+                      <div className="text-muted-foreground mt-2 flex items-center gap-1 text-xs">
                         <BookmarkIcon className="h-3 w-3" />
-                        <span>{collection._count.items} servers</span>
+                        <span>
+                          {collection._count.items} {collection._count.items === 1 ? "server" : "servers"}
+                        </span>
                       </div>
                     </div>
                     <Badge variant="secondary" className="shrink-0">
-                      <Lock className="h-3 w-3 mr-1" />
+                      <Lock className="mr-1 h-3 w-3" />
                       Private
                     </Badge>
                   </div>

@@ -8,11 +8,11 @@ test.describe("Error Handling and Edge Cases", () => {
     await expect(page.locator("body")).toBeVisible()
 
     // Check for our custom 404 page elements
-    await expect(page.locator("text=Page Not Found")).toBeVisible()
+    await expect(page.locator("text=Page not found")).toBeVisible()
 
     // Check that helpful navigation options are present
-    await expect(page.locator("text=Go to Homepage")).toBeVisible()
-    await expect(page.locator("text=Browse Registry")).toBeVisible()
+    await expect(page.locator("text=Go to the homepage")).toBeVisible()
+    await expect(page.locator("text=Browse the registry")).toBeVisible()
 
     // Verify navigation links work
     const homeLink = page.locator('a[href="/"]').first()
@@ -23,24 +23,20 @@ test.describe("Error Handling and Edge Cases", () => {
   })
 
   test("should handle invalid registry items", async ({ page }) => {
-    await page.goto("/registry/invalid-item-that-does-not-exist")
+    const response = await page.goto("/registry/invalid-item-that-does-not-exist")
 
-    await page.waitForLoadState("networkidle")
-    await page.waitForTimeout(5000)
-    await expect(page.locator("body")).toBeVisible()
-
-    // Should show error message or redirect gracefully
-    const errorHandled = (await page.locator("text=Server Not Found").count()) > 0
-    expect(errorHandled).toBeTruthy()
+    expect(response?.status()).toBe(404)
+    await expect(page.getByRole("heading", { name: /(Page|Server) not found/i })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Browse the registry" })).toHaveAttribute("href", "/registry")
   })
 
   test("should handle network errors gracefully", async ({ page, context }) => {
     // Block all network requests to simulate offline
     await context.route("**/*", (route) => {
       if (route.request().url().includes("/api/")) {
-        route.abort()
+        void route.abort()
       } else {
-        route.continue()
+        void route.continue()
       }
     })
 
@@ -110,21 +106,21 @@ test.describe("Error Handling and Edge Cases", () => {
     await page.goto("/non-existent-page")
 
     // Test homepage navigation
-    await page.click("text=Go to Homepage")
+    await page.click("text=Go to the homepage")
     await expect(page).toHaveURL("/")
 
     // Go back to 404 page
     await page.goto("/another-non-existent-page")
 
     // Test registry navigation
-    await page.click("text=Browse Registry")
+    await page.click("text=Browse the registry")
     await expect(page).toHaveURL("/registry")
 
     // Go back to 404 page
     await page.goto("/yet-another-non-existent-page")
 
     // Test docs navigation
-    await page.click("text=Go to Homepage")
+    await page.click("text=Go to the homepage")
     await expect(page).toHaveURL("/")
   })
 })

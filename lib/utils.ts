@@ -17,3 +17,15 @@ export function generateSlug(text: string): string {
     .trim()
     .replace(/^-+|-+$/g, "") // Remove leading/trailing hyphens
 }
+
+export function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+export function safeDecodeURIComponent(value: string): string | null {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return null
+  }
+}

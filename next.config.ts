@@ -9,7 +9,7 @@ const ContentSecurityPolicy = `
   } *.cloudflareinsights.com;
   img-src 'self' data: *.biocontext.ai biocontext.ai ${
     process.env.NODE_ENV !== "production" ? "localhost:* " : ""
-  } https://media.licdn.com https://github.com https://www.github.com https://www.github.com https://avatars.githubusercontent.com https://raw.githubusercontent.com https://img.shields.io https://codecov.io;
+  } https://media.licdn.com https://github.com https://www.github.com https://avatars.githubusercontent.com https://raw.githubusercontent.com https://img.shields.io https://codecov.io;
   style-src 'self' 'unsafe-inline' *.biocontext.ai biocontext.ai ${
     process.env.NODE_ENV !== "production" ? "localhost:* " : ""
   };
@@ -24,7 +24,7 @@ const ContentSecurityPolicy = `
   manifest-src 'self' *.biocontext.ai biocontext.ai ${process.env.NODE_ENV !== "production" ? "localhost:* " : ""};
   worker-src 'self' *.biocontext.ai biocontext.ai ${process.env.NODE_ENV !== "production" ? "localhost:* " : ""};
   object-src 'self' *.biocontext.ai biocontext.ai ${process.env.NODE_ENV !== "production" ? "localhost:* " : ""};
-  ${process.env.NODE_ENV === "production" && "upgrade-insecure-requests;"}
+  ${process.env.NODE_ENV === "production" ? "upgrade-insecure-requests;" : ""}
 `
 
 const securityHeaders = [
@@ -63,43 +63,20 @@ const securityHeaders = [
 ]
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   cacheComponents: true,
+  agentRules: false,
+  partialPrefetching: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg"],
   pageExtensions: ["js", "jsx", "md", "mdx", "ts", "tsx"],
   trailingSlash: false,
   reactCompiler: true,
   outputFileTracingRoot: __dirname,
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "media.licdn.com",
-      },
-      {
-        protocol: "https",
-        hostname: "avatars.githubusercontent.com",
-      },
-      {
-        protocol: "https",
-        hostname: "raw.githubusercontent.com",
-      },
-      {
-        protocol: "https",
-        hostname: "github.com",
-      },
-      {
-        protocol: "https",
-        hostname: "www.github.com",
-      },
-      {
-        protocol: "https",
-        hostname: "codecov.io",
-      },
-      {
-        protocol: "https",
-        hostname: "img.shields.io",
-      },
-    ],
+  outputFileTracingIncludes: {
+    "/api/v1/schema.json": ["./app/api/(versions)/v1/openapi.yaml"],
   },
   productionBrowserSourceMaps: false,
   poweredByHeader: false,
