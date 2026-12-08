@@ -1,6 +1,6 @@
 import { auth } from "@/auth"
 import { CookieNotice } from "@/components/cookie/cookie-notice"
-import Footer from "@/components/footer"
+import Footer, { FooterContent } from "@/components/footer"
 import Header from "@/components/header"
 import Providers from "@/components/providers"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -28,7 +28,8 @@ const inter = localFont({
 })
 
 export const metadata: Metadata = {
-  title: "BioContextAI",
+  metadataBase: new URL(env.NEXT_PUBLIC_BASE_URL || "https://biocontext.ai"),
+  title: { default: "BioContextAI", template: "%s | BioContextAI" },
   description: "Biomedical context via the Model Context Protocol for agentic systems",
   keywords: [
     "MCP",
@@ -74,8 +75,11 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
   viewportFit: "cover",
-  themeColor: "#000000",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#020817" },
+  ],
+  colorScheme: "light dark",
 }
 
 export default async function RootLayout({ children }: React.PropsWithChildren) {
@@ -98,46 +102,29 @@ export default async function RootLayout({ children }: React.PropsWithChildren) 
         <link rel="manifest" href="/manifest.json" />
         <meta name="msapplication-TileColor" content="#ffffff" />
         <meta name="msapplication-TileImage" content="/ms-icon-144x144.png" />
-        <meta name="theme-color" content="#ffffff" />
-
-        <base href={env.NEXT_PUBLIC_BASE_URL || "https://biocontext.ai"} />
       </head>
       <body className={inter.className}>
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
-          <Suspense fallback={null}>
-            <SessionProvider>{children}</SessionProvider>
-          </Suspense>
+          <Providers session={auth()}>
+            <div className="flex h-full min-h-screen w-full flex-col justify-between">
+              <a
+                href="#main-content"
+                className="bg-background text-foreground focus-visible:ring-ring sr-only z-100 rounded-md border px-4 py-2 text-sm font-medium shadow-md outline-hidden focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus-visible:ring-[3px]"
+              >
+                Skip to content
+              </a>
+              <Header className="sticky top-0 z-50" />
+              <main id="main-content" tabIndex={-1} className="w-full flex-auto outline-hidden">
+                {children}
+              </main>
+              <Suspense fallback={<FooterContent />}>
+                <Footer />
+              </Suspense>
+              <CookieNotice />
+            </div>
+          </Providers>
         </ThemeProvider>
       </body>
     </html>
-  )
-}
-
-async function SessionProvider({ children }: React.PropsWithChildren) {
-  const session = await auth()
-
-  // Filter out sensitive data before passing to client
-  let clientSession = null
-  if (session?.user) {
-    clientSession = {
-      ...session,
-      user: {
-        id: session.user.id,
-        name: session.user.name,
-        email: session.user.email,
-        image: session.user.image,
-      },
-    }
-  }
-
-  return (
-    <Providers session={clientSession}>
-      <div className="flex h-full min-h-screen w-full flex-col justify-between">
-        <Header className="sticky top-0 z-50" />
-        <main className="w-full flex-auto">{children}</main>
-        <Footer />
-        <CookieNotice />
-      </div>
-    </Providers>
   )
 }

@@ -192,7 +192,7 @@ export const setTodoStateTool = {
       progress: {
         completed: completedCount,
         total: totalCount,
-        percentage: Math.round((completedCount / totalCount) * 100),
+        percentage: totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0,
       },
       createdAt: currentState.createdAt,
       updatedAt: timestamp,

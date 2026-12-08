@@ -1,13 +1,20 @@
 import React from "react"
 
 interface LogoProps {
-  className?: string
-  width?: number
-  height?: number
-  color?: string
+  "className"?: string
+  "width"?: number
+  "height"?: number
+  "color"?: string
+  "aria-hidden"?: boolean
 }
 
-export const Logo: React.FC<LogoProps> = ({ className = "", width = 64, height = 64, color = "#2463EB" }) => {
+export const Logo: React.FC<LogoProps> = ({
+  className = "",
+  width = 64,
+  height = 64,
+  color = "#2463EB",
+  "aria-hidden": ariaHidden,
+}) => {
   return (
     <svg
       width={width}
@@ -15,8 +22,9 @@ export const Logo: React.FC<LogoProps> = ({ className = "", width = 64, height =
       viewBox="0 0 528 528"
       className={className}
       xmlns="http://www.w3.org/2000/svg"
-      role="img"
-      aria-label="Logo"
+      role={ariaHidden ? undefined : "img"}
+      aria-label={ariaHidden ? undefined : "BioContextAI logo"}
+      aria-hidden={ariaHidden || undefined}
     >
       <g>
         <path

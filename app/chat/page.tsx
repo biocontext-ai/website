@@ -7,7 +7,7 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 
 export const metadata: Metadata = {
-  title: "Chat | BioContextAI",
+  title: "Chat",
   description:
     "Try BioContextAI's proof-of-concept chatbot with integrated biomedical MCP servers. Access protein interactions, gene data, antibody information, and more through natural conversation.",
   keywords: [
@@ -28,14 +28,19 @@ export const metadata: Metadata = {
   },
 }
 
-export default async function ChatHome({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
-}) {
+type ChatSearchParams = Promise<{ [key: string]: string | string[] | undefined }>
+
+export default function ChatHome({ searchParams }: { searchParams: ChatSearchParams }) {
+  return (
+    <Suspense fallback={null}>
+      <ChatContent searchParams={searchParams} />
+    </Suspense>
+  )
+}
+
+async function ChatContent({ searchParams }: { searchParams: ChatSearchParams }) {
   const session = await auth()
 
-  // If user is not authenticated, show sign-in required component
   if (!session?.user) {
     return <ChatSignInRequired />
   }
@@ -46,14 +51,12 @@ export default async function ChatHome({
   const mcpUrl = typeof params.mcpUrl === "string" ? params.mcpUrl : undefined
 
   return (
-    <Suspense>
-      <NoSsr>
-        {mcpImport && mcpName && mcpUrl ? (
-          <ChatWithImport name={session.user.name ?? undefined} mcpName={mcpName} mcpUrl={mcpUrl} />
-        ) : (
-          <Chat name={session.user.name ?? undefined} />
-        )}
-      </NoSsr>
-    </Suspense>
+    <NoSsr>
+      {mcpImport && mcpName && mcpUrl ? (
+        <ChatWithImport name={session.user.name ?? undefined} mcpName={mcpName} mcpUrl={mcpUrl} />
+      ) : (
+        <Chat name={session.user.name ?? undefined} />
+      )}
+    </NoSsr>
   )
 }

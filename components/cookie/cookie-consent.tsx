@@ -1,32 +1,32 @@
 "use client"
 import { useSearchParams } from "next/navigation"
+import { useEffect } from "react"
 import * as CookieConsent from "vanilla-cookieconsent"
 import pluginConfig from "./cookie-consent-config"
 
-import { useEffectOnce } from "react-use"
 import "vanilla-cookieconsent/dist/cookieconsent.css"
+
+const updatedConfig = {
+  ...pluginConfig,
+  ...{
+    language: {
+      default: "en",
+
+      translations: pluginConfig.language.translations,
+    },
+  },
+}
 
 const CookieConsentComponent = () => {
   const searchParams = useSearchParams()
 
-  const updatedConfig = {
-    ...pluginConfig,
-    ...{
-      language: {
-        default: "en",
-
-        translations: pluginConfig.language.translations,
-      },
-    },
-  }
-
-  useEffectOnce(() => {
+  useEffect(() => {
     if (searchParams.get("noCookieConsent")) {
       CookieConsent.hide()
     } else {
-      CookieConsent.run(updatedConfig)
+      void CookieConsent.run(updatedConfig)
     }
-  })
+  }, [searchParams])
 
   return <></>
 }

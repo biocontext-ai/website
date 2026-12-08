@@ -21,7 +21,7 @@ assignees: ''
 - [ ] Other: 
 
 ## Affected Components
-- [ ] Authentication/Auth.js
+- [ ] Authentication/Better Auth
 - [ ] API routes
 - [ ] Database/Prisma
 - [ ] Chat functionality

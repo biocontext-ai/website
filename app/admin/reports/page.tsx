@@ -7,7 +7,7 @@ import { redirect } from "next/navigation"
 import { Suspense } from "react"
 
 export const metadata: Metadata = {
-  title: "Report Management - Admin",
+  title: "Report management",
   description: "Handle reported MCP servers.",
 }
 
@@ -26,17 +26,10 @@ export default async function AdminReportsPage() {
   }
 
   return (
-    <div className="container mx-auto py-8 px-4">
+    <div className="container mx-auto px-4 py-8">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Report Management</h1>
+        <h1 className="mb-2 text-3xl font-bold">Report Management</h1>
         <p className="text-muted-foreground">Handle reported MCP servers.</p>
-      </div>
-
-      <div className="bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4 mb-6">
-        <div className="flex items-center space-x-2">
-          <div className="w-2 h-2 bg-yellow-500 rounded-full"></div>
-          <h3 className="font-semibold text-yellow-800 dark:text-yellow-200">Pending Reports</h3>
-        </div>
       </div>
 
       <Suspense

@@ -1,31 +1,11 @@
 import { getHealthStatus } from "@/lib/monitoring"
-import { NextRequest, NextResponse } from "next/server"
+import { connection, NextResponse } from "next/server"
 
-export async function GET(request: NextRequest) {
-  try {
-    const health = await getHealthStatus()
-
-    const statusCode = health.status === "healthy" ? 200 : health.status === "degraded" ? 206 : 503
-
-    return NextResponse.json(health, { status: statusCode })
-  } catch (error) {
-    return NextResponse.json(
-      {
-        status: "unhealthy",
-        error: error instanceof Error ? error.message : "Unknown error",
-        timestamp: new Date().toISOString(),
-      },
-      { status: 503 },
-    )
-  }
-}
-
-export async function HEAD(request: NextRequest) {
-  try {
-    const health = await getHealthStatus()
-    const statusCode = health.status === "healthy" ? 200 : 503
-    return new NextResponse(null, { status: statusCode })
-  } catch {
-    return new NextResponse(null, { status: 503 })
-  }
+export async function GET() {
+  await connection()
+  const health = await getHealthStatus()
+  return NextResponse.json(
+    { status: health.status, timestamp: health.timestamp },
+    { status: health.checks.database ? 200 : 503, headers: { "Cache-Control": "no-store" } },
+  )
 }

@@ -1,6 +1,6 @@
 # BioContextAI Web Application
 
-This is the website for the BioContextAI project, a community intitiative to organize and extend biomedical MCP servers. The website is based on Next.js with Auth.js authentication. It contains the BioContextAI Registry frontend, which builds on the [BioContextAI Registry repository](https://github.com/biocontext-ai/registry) and follows Schema.org ontologies. It also hosts BioContextAI Chat, a Vercel AI SDK-based chatbot with flexible MCP server functionality.
+This is the website for the BioContextAI project, a community initiative to organize and extend biomedical MCP servers. The website is based on Next.js with Better Auth authentication. It contains the BioContextAI Registry frontend, which builds on the [BioContextAI Registry repository](https://github.com/biocontext-ai/registry) and follows Schema.org ontologies. It also hosts BioContextAI Chat, a chatbot built with the Vercel AI SDK that can use any MCP server from the registry.
 
 ## Publication
 
@@ -29,69 +29,138 @@ If our work is useful to your research, please cite it as below.
 
 ### 1. Clone the repository and install dependencies
 
-```
+You need Node.js 24 (see `.nvmrc`) and Docker for the local database.
+
+```bash
 git clone https://github.com/biocontext-ai/website.git
 cd website
+nvm use
 npm install
 ```
 
 ### 2. Configure your local environment
 
-Copy the .env.local.example file in this directory to .env.local (which will be ignored by Git):
+Copy the example file to `.env.local`, which Git ignores, and fill in the OAuth credentials and API keys you need:
 
-```
+```bash
 cp .env.local.example .env.local
 ```
 
-Add details for one or more providers (e.g. Google, Twitter, GitHub, Email, etc).
+### 3. Start the local database
 
-#### Database
+The site stores its data in Postgres. For development, `docker-compose.yml` starts a Postgres 17 container on port 5435, and `.env.local` and `.env.test` already point at it:
 
-A Postgres database is needed to persist data.
+```bash
+npm run db:up        # start the container
+npm run db:migrate   # apply all migrations to it
+npm run db:down      # stop it again; the data is kept
+```
+
+Maintainers with read access to production can replace the local database with a scrubbed copy. Put `REMOTE_DATABASE_URL` into a `.env.remote` file (gitignored) and run `npm run db:seed`. The script only reads from the remote database, and it removes OAuth tokens, sessions and user email addresses from the copy.
 
 ### 4. Start the application
 
-To run your site locally, use:
-
-```
+```bash
 npm run dev
 ```
 
-To run it in production mode, use:
+To try the production build locally:
 
-```
+```bash
 npm run build
 npm run start
 ```
 
-## Initial Data Import (Development)
+### 5. Import registry data
 
-1. Copy the example environment file:
+A fresh database has no MCP servers. With the dev server running and `CRON_SECRET` set in `.env.local`, run the same jobs that production runs on a schedule:
 
-	```bash
-	cp .env.local.example .env
-	```
+```bash
+npm run jobs -- registry-update
+npm run jobs -- stars readme
+```
 
-2. Edit `.env` and set a valid `CRON_SECRET` value.
+The second command needs a GitHub token in `GITHUB_TOKEN`; `gh auth token` prints one. You can run the jobs again at any time. `npm run jobs` without a job name lists all of them.
 
-3. Start your dev server:
+### Tests
 
-	```bash
-	npm run dev
-	```
+```bash
+npm run test:unit    # fast unit tests, no server or database needed
+npm run build:test   # production build with .env.test
+npm test             # Playwright end-to-end tests against that build
+```
 
-4. Import initial registry and GitHub data:
+## Deployment
 
-	```bash
-	./import-registry.sh
-	./import-github-data.sh
-	```
+The site runs as a Docker container behind a reverse proxy, and the public domain is proxied through Cloudflare. The image uses the Next.js standalone output and runs as an unprivileged user.
 
-These scripts require a valid `CRON_SECRET` in your `.env` and will POST to your local server at `http://localhost:3000` using Bearer authentication.
+```bash
+docker build --build-arg NEXT_PUBLIC_BASE_URL=https://biocontext.ai -t biocontext-website .
+docker run --env-file <runtime env file> -p 127.0.0.1:3000:3000 biocontext-website
+```
 
-You also need to generate a GitHub token with `gh auth token` and adjust the `GITHUB_TOKEN` environment variable.
+`NEXT_PUBLIC_BASE_URL` is compiled into the browser bundle, so it has to be passed when the image is built. All other variables (database URL, secrets, API keys) are read when the container starts. The build itself does not need to reach the production database.
 
-If you need to re-import or reset data, simply re-run these scripts after starting your dev server.
+The container listens on `PORT` (default 3000) and reports its state at `GET /api/health`, which returns 503 when the database is unreachable. The Docker `HEALTHCHECK` uses that endpoint.
+
+### Deploying with Dokku
+
+The production site runs on [Dokku](https://dokku.com). Every push to the `prod` branch starts the workflow in `.github/workflows/deploy.yaml`. It builds the image, pushes it to the GitHub container registry and tells Dokku to deploy that exact image by its digest. Dokku reads `app.json` from the image:
+
+- `healthchecks`: Dokku sends traffic to a new container only after `/api/health` answers, so a release that cannot reach the database never goes live.
+- `cron`: the scheduled jobs listed below. Dokku runs each one in a short-lived container that has the app's environment variables.
+
+The workflow needs a GitHub environment named `production` with three secrets:
+
+| Secret | Content |
+| --- | --- |
+| `DOKKU_GIT_REMOTE_URL` | `ssh://dokku@<server>:22/<app>` |
+| `DOKKU_SSH_PRIVATE_KEY` | A private key that Dokku accepts for this app |
+| `DOKKU_SSH_HOST_KEY` | The server's line from `ssh-keyscan -t ed25519 <server>` |
+
+The cron jobs reach the app over a Dokku network instead of the public domain. Set this up once on the server:
+
+```bash
+dokku network:create <app>-net
+dokku network:set <app> attach-post-create <app>-net
+dokku config:set <app> CRON_TARGET_URL=http://<app>.web:3000
+```
+
+### Reverse proxy and client IPs
+
+Rate limits and logs use the visitor's IP address. The app reads the address that connected to the reverse proxy from the last entry of `X-Forwarded-For`, which the proxy appends to every request. When that address belongs to Cloudflare's published ranges, the app takes the visitor's address from `CF-Connecting-IP`; otherwise it uses the connecting address itself, so a visitor who bypasses Cloudflare cannot fake their IP. If the site is not behind Cloudflare, set `TRUST_PROXY_MODE=proxy`. With `TRUST_PROXY_MODE=none`, no forwarding header is trusted and anonymous requests to rate-limited endpoints are refused. IPv6 visitors share one rate-limit bucket per /64 network.
+
+This only works if nobody can send forged forwarding headers to the app:
+
+- Configure the reverse proxy so that it trusts forwarded headers from nobody. It must not keep `X-Forwarded-For` or `X-Real-IP` values from incoming requests, not even from Cloudflare's addresses.
+- Publish the container port only on `127.0.0.1` or on a private network that the reverse proxy uses. Anyone who can reach the app port directly can claim any IP address.
+- Optionally, turn on Cloudflare's Authenticated Origin Pulls so that the proxy accepts HTTPS connections only from Cloudflare.
+
+The Cloudflare ranges are embedded in `lib/client-ip.ts`. Cloudflare rarely changes them, but compare them with <https://www.cloudflare.com/ips/> from time to time.
+
+### Database migrations in production
+
+Migrations are never applied automatically when the container starts. A maintainer first takes a backup of the production database and rehearses the migration on a fresh local copy (`npm run db:seed`, then `npm run db:migrate`). After that, the maintainer runs `npx prisma migrate deploy` from a checkout of the release with the production `DATABASE_URL`.
+
+Upgrading a deployment from an Auth.js release needs extra checks before `migrate deploy`. They are listed in the message of the commit that replaced Auth.js with Better Auth.
+
+### Database connection pool
+
+Each container keeps a small Postgres connection pool. Three optional variables tune it: `DATABASE_POOL_MAX` (default 5 connections), `DATABASE_POOL_CONNECTION_TIMEOUT_MS` (default 5000) and `DATABASE_POOL_IDLE_TIMEOUT_MS` (default 30000).
+
+### Scheduled jobs
+
+Each job is an HTTP endpoint that needs the header `Authorization: Bearer <CRON_SECRET>`; requests without it get a 401. Each endpoint accepts at most 20 calls per minute and 100 per day, and answers 429 above that. `scripts/cron.mjs` calls these endpoints by job name, and `app.json` runs it on the schedules below. It sends requests to `CRON_TARGET_URL` (default `http://localhost:3000`).
+
+| Job | Endpoint | Method | What it does | Schedule (UTC) |
+| --- | --- | --- | --- | --- |
+| `registry-update` | `/api/registry/update` | POST | Syncs MCP servers from the BioContextAI registry | `0 2 * * *` |
+| `sync-official` | `/api/registry/sync-official` | POST | Matches our servers with the official MCP Registry (names, versions, deprecations). Each call works for about 50 seconds and continues where the last one stopped. | `20 * * * *` |
+| `stars` | `/api/registry/stars` | GET | Refreshes GitHub stars and repository data | `0 3 * * *` |
+| `readme` | `/api/registry/readme` | GET | Refreshes server READMEs from GitHub and GitLab | `15 3 * * *` |
+| `ratelimit-cleanup` | `/api/cron/ratelimit-cleanup` | GET | Deletes rate-limit records older than two days | `30 3 * * *` |
+
+Without Dokku, any scheduler can run `node scripts/cron.mjs <job>` with `CRON_SECRET` and `CRON_TARGET_URL` set, or send the same requests with `curl`. The registry and README jobs can take a few minutes. Call the container directly rather than through Cloudflare, which cuts requests off after about 100 seconds.
 
 ## Acknowledgements
 

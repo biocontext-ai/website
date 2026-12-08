@@ -1,11 +1,19 @@
-"use client"
-
-import { DEFAULT_CHAT_MODEL, isSupportedChatModel } from "@/lib/chat-models"
-import type { UIMessage } from "ai"
+import {
+  CHAT_DEMO_PATH,
+  CHAT_DEMO_STORE_STORAGE_KEY,
+  CHAT_STORE_STORAGE_KEY,
+  type ChatModelProvider,
+  DEFAULT_CHAT_MODEL,
+  getChatModel,
+  getPreferredModelId,
+  PROVIDER_ORDER,
+  resolveStoredModelId,
+} from "@/lib/chat-models"
+import { type ChatUIMessage, MAX_MCP_SERVERS } from "@/lib/chat-schema"
+import { safeLocalStorage } from "@/stores/chat-storage"
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
 
-// Types based on the existing chat structure and AI SDK
 export interface McpServer {
   name: string
   url: string
@@ -15,285 +23,219 @@ export interface Conversation {
   id: string
   title: string
   createdAt: string
-  messages: UIMessage[]
+  updatedAt: string
+  titleSource?: "auto" | "user"
+  messages: ChatUIMessage[]
 }
 
+export type ApiKeys = Record<ChatModelProvider, string | null>
+
 export interface ChatSettings {
-  // MCP servers configuration
   mcpServers: McpServer[]
-
-  // Model configuration
   selectedModel: string
-
-  // API keys per provider
-  googleApiKey: string | null
-  openaiApiKey: string | null
-  anthropicApiKey: string | null
-  groqApiKey: string | null
-
-  // Conversations
+  apiKeys: ApiKeys
   conversations: Conversation[]
-  currentConversationId: string | null
+  currentConversationId: string
+  ownerId: string | null
 }
 
 export interface ChatActions {
-  // MCP server actions
-  setMcpServers: (servers: McpServer[]) => void
   addMcpServer: (server: McpServer) => void
-  removeMcpServer: (index: number) => void
+  removeMcpServer: (url: string) => void
   resetMcpServersToDefault: () => void
 
-  // Model actions
   setSelectedModel: (modelId: string) => void
-  setGoogleApiKey: (key: string | null) => void
-  setOpenaiApiKey: (key: string | null) => void
-  setAnthropicApiKey: (key: string | null) => void
-  setGroqApiKey: (key: string | null) => void
   getApiKeyForModel: (modelId: string) => string | null
-  setApiKeyForProvider: (provider: "google" | "openai" | "anthropic" | "groq", key: string | null) => void
+  setApiKeyForProvider: (provider: ChatModelProvider, key: string | null) => void
 
-  // Conversation actions
   createConversation: () => string
   deleteConversation: (conversationId: string) => void
   setCurrentConversation: (conversationId: string) => void
   updateConversationTitle: (conversationId: string, title: string) => void
   getCurrentConversation: () => Conversation | null
 
-  // Message actions - using AI SDK compatible types (work on current conversation)
-  addMessage: (message: UIMessage) => void
-  setMessages: (messages: UIMessage[]) => void
-  updateMessage: (messageId: string, updates: Partial<UIMessage>) => void
-  deleteMessage: (messageId: string) => void
+  setConversationMessages: (conversationId: string, messages: ChatUIMessage[]) => void
   clearMessages: () => void
 
-  // Settings actions
   resetAllSettings: () => void
+  claimForUser: (userId: string) => void
 }
 
 export type ChatStore = ChatSettings & ChatActions
 
-// Default values
-const DEFAULT_MCP_SERVERS: McpServer[] = [
+export const DEFAULT_MCP_SERVERS: McpServer[] = [
   { name: "BioContextAI Knowledgebase MCP", url: "https://biocontext-kb.fastmcp.app/mcp" },
 ]
 
-const DEFAULT_MODEL = DEFAULT_CHAT_MODEL
+export const NEW_CONVERSATION_TITLE = "New conversation"
 
-// Helper to format date for default conversation title
-const formatDateForTitle = (date: Date): string => {
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  })
+const AUTO_TITLE_LENGTH = 80
+
+const createNewConversation = (): Conversation => {
+  const now = new Date().toISOString()
+  return { id: crypto.randomUUID(), title: NEW_CONVERSATION_TITLE, createdAt: now, updatedAt: now, messages: [] }
 }
 
-// Helper to create a new conversation
-const createNewConversation = (): Conversation => ({
-  id: crypto.randomUUID(),
-  title: formatDateForTitle(new Date()),
-  createdAt: new Date().toISOString(),
-  messages: [],
-})
-
-const initialState: ChatSettings = {
-  mcpServers: DEFAULT_MCP_SERVERS,
-  selectedModel: DEFAULT_MODEL,
-  googleApiKey: null,
-  openaiApiKey: null,
-  anthropicApiKey: null,
-  groqApiKey: null,
-  conversations: [createNewConversation()],
-  currentConversationId: null,
+const getFirstUserText = (messages: ChatUIMessage[]): string | null => {
+  const firstUserMessage = messages.find((message) => message.role === "user")
+  const text = firstUserMessage?.parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return text ? text : null
 }
 
-const migrateLegacyState = (persistedState: any, version: number): unknown => {
-  // Migrate from version 1 to version 2
-  if (version === 1) {
-    const oldState = persistedState as {
-      mcpServers: McpServer[]
-      selectedModel: string
-      apiKey: string | null
-      messages: UIMessage[]
-    }
-
-    // Create a new conversation from the old messages
-    const newConversation = createNewConversation()
-    if (oldState.messages && oldState.messages.length > 0) {
-      newConversation.messages = oldState.messages
-    }
-
-    return {
-      mcpServers: oldState.mcpServers || DEFAULT_MCP_SERVERS,
-      selectedModel: oldState.selectedModel || DEFAULT_MODEL,
-      googleApiKey: null,
-      openaiApiKey: null,
-      anthropicApiKey: null,
-      conversations: [newConversation],
-      currentConversationId: newConversation.id,
-    }
-  }
-
-  // Migrate from version 2 to version 3
-  if (version === 2) {
-    const oldState = persistedState as {
-      mcpServers: McpServer[]
-      selectedModel: string
-      apiKey: string | null
-      conversations: Conversation[]
-      currentConversationId: string | null
-    }
-
-    // Simplified migration: just drop old API keys
-    return {
-      mcpServers: oldState.mcpServers || DEFAULT_MCP_SERVERS,
-      selectedModel: oldState.selectedModel || DEFAULT_MODEL,
-      googleApiKey: null,
-      openaiApiKey: null,
-      anthropicApiKey: null,
-      conversations: oldState.conversations || [createNewConversation()],
-      currentConversationId: oldState.currentConversationId || null,
-    }
-  }
-
-  // Migrate from version 3 to version 4
-  if (version === 3) {
-    const oldState = persistedState as {
-      mcpServers: McpServer[]
-      selectedModel: string
-      googleApiKey: string | null
-      openaiApiKey: string | null
-      anthropicApiKey: string | null
-      useGoogleCommunityKey: boolean
-      conversations: Conversation[]
-      currentConversationId: string | null
-    }
-
-    // Remove useGoogleCommunityKey flag - presence of googleApiKey determines usage
-    return {
-      mcpServers: oldState.mcpServers || DEFAULT_MCP_SERVERS,
-      selectedModel: oldState.selectedModel || DEFAULT_MODEL,
-      googleApiKey: oldState.googleApiKey || null,
-      openaiApiKey: oldState.openaiApiKey || null,
-      anthropicApiKey: oldState.anthropicApiKey || null,
-      groqApiKey: null,
-      conversations: oldState.conversations || [createNewConversation()],
-      currentConversationId: oldState.currentConversationId || null,
-    }
-  }
-
-  // Migrate from version 4 to version 5
-  if (version === 4) {
-    const oldState = persistedState as {
-      mcpServers: McpServer[]
-      selectedModel: string
-      googleApiKey: string | null
-      openaiApiKey: string | null
-      anthropicApiKey: string | null
-      conversations: Conversation[]
-      currentConversationId: string | null
-    }
-
-    // Add groqApiKey field
-    return {
-      mcpServers: oldState.mcpServers || DEFAULT_MCP_SERVERS,
-      selectedModel: oldState.selectedModel || DEFAULT_MODEL,
-      googleApiKey: oldState.googleApiKey || null,
-      openaiApiKey: oldState.openaiApiKey || null,
-      anthropicApiKey: oldState.anthropicApiKey || null,
-      groqApiKey: null,
-      conversations: oldState.conversations || [createNewConversation()],
-      currentConversationId: oldState.currentConversationId || null,
-    }
-  }
-
-  return persistedState
+const createAutoTitle = (messages: ChatUIMessage[]): string | null => {
+  const text = getFirstUserText(messages)
+  if (!text) return null
+  return text.length > AUTO_TITLE_LENGTH ? `${text.slice(0, AUTO_TITLE_LENGTH - 1).trimEnd()}…` : text
 }
+
+const withMessages = (conversation: Conversation, messages: ChatUIMessage[]): Conversation => {
+  const autoTitle = conversation.titleSource === "user" ? null : createAutoTitle(messages)
+  return {
+    ...conversation,
+    messages,
+    updatedAt: new Date().toISOString(),
+    ...(autoTitle && { title: autoTitle, titleSource: "auto" as const }),
+  }
+}
+
+const EMPTY_API_KEYS: ApiKeys = { google: null, openai: null, anthropic: null, groq: null }
+
+const createInitialState = (ownerId: string | null = null): ChatSettings => {
+  const conversation = createNewConversation()
+  return {
+    mcpServers: DEFAULT_MCP_SERVERS,
+    selectedModel: DEFAULT_CHAT_MODEL,
+    apiKeys: EMPTY_API_KEYS,
+    conversations: [conversation],
+    currentConversationId: conversation.id,
+    ownerId,
+  }
+}
+
+interface LegacyConversation {
+  id: string
+  title?: string
+  createdAt?: string
+  updatedAt?: string
+  titleSource?: "auto" | "user"
+  messages?: ChatUIMessage[]
+}
+
+interface PersistedChatState {
+  mcpServers?: McpServer[]
+  selectedModel?: string
+  apiKey?: string | null
+  messages?: ChatUIMessage[]
+  apiKeys?: Partial<ApiKeys>
+  googleApiKey?: string | null
+  openaiApiKey?: string | null
+  anthropicApiKey?: string | null
+  groqApiKey?: string | null
+  conversations?: LegacyConversation[]
+  currentConversationId?: string | null
+  ownerId?: string | null
+}
+
+const BYOK_STORE_VERSION = 10
+const STORE_VERSION = 11
+
+const LEGACY_DEFAULT_TITLE_PATTERN = /^[A-Z][a-z]+ \d{1,2}, \d{4}\b/
+
+const migrateConversation = (conversation: LegacyConversation): Conversation => {
+  const createdAt = conversation.createdAt ?? new Date().toISOString()
+  const messages = conversation.messages ?? []
+  const lastMessageTime = messages
+    .flatMap((message) => (message.metadata?.createdAt ? [message.metadata.createdAt] : []))
+    .at(-1)
+  const hasDefaultTitle = !conversation.title || LEGACY_DEFAULT_TITLE_PATTERN.test(conversation.title)
+  const autoTitle = hasDefaultTitle ? createAutoTitle(messages) : null
+  return {
+    id: conversation.id,
+    title: autoTitle ?? (hasDefaultTitle || !conversation.title ? NEW_CONVERSATION_TITLE : conversation.title),
+    createdAt,
+    updatedAt: conversation.updatedAt ?? lastMessageTime ?? createdAt,
+    titleSource: conversation.titleSource ?? (hasDefaultTitle ? "auto" : "user"),
+    messages,
+  }
+}
+
+const migrateChatState = (persistedState: unknown, version: number): ChatSettings => {
+  const state = (persistedState ?? {}) as PersistedChatState
+  const legacyConversations =
+    version <= 1
+      ? [{ ...createNewConversation(), messages: state.messages ?? [] }]
+      : (state.conversations ?? [createNewConversation()])
+  const migratedConversations = legacyConversations.map(migrateConversation)
+  const conversations = migratedConversations.length > 0 ? migratedConversations : [createNewConversation()]
+  const ownerId = state.ownerId ?? null
+  const keepApiKeys = version >= 8 && ownerId !== null
+  const storedKeys: ApiKeys = state.apiKeys
+    ? { ...EMPTY_API_KEYS, ...state.apiKeys }
+    : {
+        google: state.googleApiKey ?? null,
+        openai: state.openaiApiKey ?? null,
+        anthropic: state.anthropicApiKey ?? null,
+        groq: state.groqApiKey ?? null,
+      }
+  const apiKeys = keepApiKeys ? storedKeys : EMPTY_API_KEYS
+  const providersWithKeys = PROVIDER_ORDER.filter((provider) => apiKeys[provider])
+  const storedModel = state.selectedModel ? getChatModel(resolveStoredModelId(state.selectedModel)) : undefined
+  const keepStoredModel =
+    storedModel !== undefined && (version >= BYOK_STORE_VERSION || apiKeys[storedModel.provider] !== null)
+
+  return {
+    mcpServers: (state.mcpServers ?? DEFAULT_MCP_SERVERS).slice(0, MAX_MCP_SERVERS).map((server) => ({
+      name: server.name,
+      url: server.url === "https://mcp.biocontext.ai/mcp" ? "https://biocontext-kb.fastmcp.app/mcp" : server.url,
+    })),
+    selectedModel: keepStoredModel ? storedModel.id : getPreferredModelId(providersWithKeys),
+    apiKeys,
+    conversations,
+    currentConversationId: conversations.find((c) => c.id === state.currentConversationId)?.id ?? conversations[0].id,
+    ownerId,
+  }
+}
+
+const storageKey =
+  typeof window !== "undefined" && window.location.pathname.startsWith(CHAT_DEMO_PATH)
+    ? CHAT_DEMO_STORE_STORAGE_KEY
+    : CHAT_STORE_STORAGE_KEY
 
 export const useChatStore = create<ChatStore>()(
   persist(
     (set, get) => ({
-      // Initial state
-      ...initialState,
-
-      // MCP server actions
-      setMcpServers: (servers) =>
-        set(() => ({
-          mcpServers: servers,
-        })),
+      ...createInitialState(),
 
       addMcpServer: (server) =>
-        set((state) => ({
-          mcpServers: [...state.mcpServers, server],
-        })),
+        set((state) =>
+          state.mcpServers.length >= MAX_MCP_SERVERS || state.mcpServers.some((s) => s.url === server.url)
+            ? state
+            : { mcpServers: [...state.mcpServers, server] },
+        ),
 
-      removeMcpServer: (index) =>
-        set((state) => ({
-          mcpServers: state.mcpServers.filter((_, i) => i !== index),
-        })),
+      removeMcpServer: (url) => set((state) => ({ mcpServers: state.mcpServers.filter((s) => s.url !== url) })),
 
-      resetMcpServersToDefault: () =>
-        set(() => ({
-          mcpServers: DEFAULT_MCP_SERVERS,
-        })),
+      resetMcpServersToDefault: () => set(() => ({ mcpServers: DEFAULT_MCP_SERVERS })),
 
-      // Model actions
-      setSelectedModel: (modelId) =>
-        set(() => ({
-          selectedModel: modelId,
-        })),
-
-      setGoogleApiKey: (key) =>
-        set(() => ({
-          googleApiKey: key,
-        })),
-
-      setOpenaiApiKey: (key) =>
-        set(() => ({
-          openaiApiKey: key,
-        })),
-
-      setAnthropicApiKey: (key) =>
-        set(() => ({
-          anthropicApiKey: key,
-        })),
-
-      setGroqApiKey: (key) =>
-        set(() => ({
-          groqApiKey: key,
-        })),
-
-      setApiKeyForProvider: (provider, key) =>
-        set(() => {
-          if (provider === "google") {
-            return { googleApiKey: key }
-          } else if (provider === "openai") {
-            return { openaiApiKey: key }
-          } else if (provider === "groq") {
-            return { groqApiKey: key }
-          } else {
-            return { anthropicApiKey: key }
-          }
-        }),
+      setSelectedModel: (modelId) => set(() => ({ selectedModel: resolveStoredModelId(modelId) })),
 
       getApiKeyForModel: (modelId) => {
-        const state = get()
-        if (modelId.startsWith("groq-")) {
-          return state.groqApiKey
-        } else if (modelId.startsWith("gpt-")) {
-          return state.openaiApiKey
-        } else if (modelId.startsWith("claude-")) {
-          return state.anthropicApiKey
-        } else {
-          // For Google models, return the key (null means use community key)
-          return state.googleApiKey
-        }
+        const model = getChatModel(modelId)
+        return model ? get().apiKeys[model.provider] : null
       },
 
-      // Conversation actions
+      setApiKeyForProvider: (provider, key) => set((state) => ({ apiKeys: { ...state.apiKeys, [provider]: key } })),
+
       createConversation: () => {
+        const current = get().getCurrentConversation()
+        if (current && current.messages.length === 0) {
+          set(() => ({ currentConversationId: current.id }))
+          return current.id
+        }
         const newConversation = createNewConversation()
         set((state) => ({
           conversations: [...state.conversations, newConversation],
@@ -304,155 +246,74 @@ export const useChatStore = create<ChatStore>()(
 
       deleteConversation: (conversationId) =>
         set((state) => {
-          const filteredConversations = state.conversations.filter((c) => c.id !== conversationId)
-
-          // If we deleted the current conversation, switch to another one
-          let newCurrentId = state.currentConversationId
-          if (state.currentConversationId === conversationId) {
-            // Try to find another conversation, or create a new one if none exist
-            if (filteredConversations.length > 0) {
-              newCurrentId = filteredConversations[0].id
-            } else {
-              const newConversation = createNewConversation()
-              filteredConversations.push(newConversation)
-              newCurrentId = newConversation.id
-            }
+          const remaining = state.conversations.filter((c) => c.id !== conversationId)
+          if (state.currentConversationId !== conversationId && remaining.length > 0) {
+            return { conversations: remaining }
           }
-
+          const next =
+            [...remaining].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? createNewConversation()
           return {
-            conversations: filteredConversations,
-            currentConversationId: newCurrentId,
+            conversations: remaining.length > 0 ? remaining : [next],
+            currentConversationId: next.id,
           }
         }),
 
-      setCurrentConversation: (conversationId) =>
-        set(() => ({
-          currentConversationId: conversationId,
-        })),
+      setCurrentConversation: (conversationId) => set(() => ({ currentConversationId: conversationId })),
 
       updateConversationTitle: (conversationId, title) =>
         set((state) => ({
-          conversations: state.conversations.map((c) => (c.id === conversationId ? { ...c, title } : c)),
+          conversations: state.conversations.map((c) =>
+            c.id === conversationId ? { ...c, title, titleSource: "user" as const } : c,
+          ),
         })),
 
       getCurrentConversation: () => {
         const state = get()
-        const currentId = state.currentConversationId || state.conversations[0]?.id
-        return state.conversations.find((c) => c.id === currentId) || null
+        return state.conversations.find((c) => c.id === state.currentConversationId) ?? null
       },
 
-      // Message actions (work on current conversation)
-      addMessage: (message) =>
-        set((state) => {
-          const currentId = state.currentConversationId || state.conversations[0]?.id
-          if (!currentId) return state
-
-          return {
-            conversations: state.conversations.map((c) =>
-              c.id === currentId ? { ...c, messages: [...c.messages, message] } : c,
-            ),
-          }
-        }),
-
-      setMessages: (messages) =>
-        set((state) => {
-          const currentId = state.currentConversationId || state.conversations[0]?.id
-          if (!currentId) return state
-
-          // Safety check: ensure we're not accidentally mixing conversations
-          const currentConversation = state.conversations.find((c) => c.id === currentId)
-          if (!currentConversation) return state
-
-          return {
-            conversations: state.conversations.map((c) => (c.id === currentId ? { ...c, messages } : c)),
-          }
-        }),
-
-      updateMessage: (messageId, updates) =>
-        set((state) => {
-          const currentId = state.currentConversationId || state.conversations[0]?.id
-          if (!currentId) return state
-
-          return {
-            conversations: state.conversations.map((c) =>
-              c.id === currentId
-                ? {
-                    ...c,
-                    messages: c.messages.map((msg) => (msg.id === messageId ? { ...msg, ...updates } : msg)),
-                  }
-                : c,
-            ),
-          }
-        }),
-
-      deleteMessage: (messageId) =>
-        set((state) => {
-          const currentId = state.currentConversationId || state.conversations[0]?.id
-          if (!currentId) return state
-
-          return {
-            conversations: state.conversations.map((c) =>
-              c.id === currentId
-                ? {
-                    ...c,
-                    messages: c.messages.filter((msg) => msg.id !== messageId),
-                  }
-                : c,
-            ),
-          }
-        }),
+      setConversationMessages: (conversationId, messages) =>
+        set((state) => ({
+          conversations: state.conversations.map((c) => (c.id === conversationId ? withMessages(c, messages) : c)),
+        })),
 
       clearMessages: () =>
-        set((state) => {
-          const currentId = state.currentConversationId || state.conversations[0]?.id
-          if (!currentId) return state
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id === state.currentConversationId
+              ? {
+                  ...c,
+                  messages: [],
+                  title: NEW_CONVERSATION_TITLE,
+                  titleSource: undefined,
+                  updatedAt: new Date().toISOString(),
+                }
+              : c,
+          ),
+        })),
 
-          return {
-            conversations: state.conversations.map((c) => (c.id === currentId ? { ...c, messages: [] } : c)),
-          }
-        }),
+      resetAllSettings: () => set((state) => createInitialState(state.ownerId)),
 
-      resetAllSettings: () => {
-        const newConversation = createNewConversation()
-        set(() => ({
-          mcpServers: DEFAULT_MCP_SERVERS,
-          selectedModel: DEFAULT_MODEL,
-          googleApiKey: null,
-          openaiApiKey: null,
-          anthropicApiKey: null,
-          groqApiKey: null,
-          conversations: [newConversation],
-          currentConversationId: newConversation.id,
-        }))
+      claimForUser: (userId) => {
+        const { ownerId, resetAllSettings } = get()
+        if (ownerId === userId) return
+        if (ownerId !== null) resetAllSettings()
+        set(() => ({ ownerId: userId }))
       },
     }),
     {
-      name: "biocontext-chat-store",
-      storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({
-        mcpServers: state.mcpServers,
-        selectedModel: state.selectedModel,
-        googleApiKey: state.googleApiKey,
-        openaiApiKey: state.openaiApiKey,
-        anthropicApiKey: state.anthropicApiKey,
-        groqApiKey: state.groqApiKey,
-        conversations: state.conversations,
-        currentConversationId: state.currentConversationId,
+      name: storageKey,
+      storage: createJSONStorage(() => safeLocalStorage),
+      partialize: ({ mcpServers, selectedModel, apiKeys, conversations, currentConversationId, ownerId }) => ({
+        mcpServers,
+        selectedModel,
+        apiKeys,
+        conversations,
+        currentConversationId,
+        ownerId,
       }),
-      version: 7,
-      migrate: (persistedState: any, version: number) => {
-        const migratedState = migrateLegacyState(persistedState, version) as ChatSettings
-        return {
-          ...migratedState,
-          mcpServers: migratedState.mcpServers.map((server) => ({
-            ...server,
-            url: server.url === "https://mcp.biocontext.ai/mcp" ? "https://biocontext-kb.fastmcp.app/mcp" : server.url,
-          })),
-          selectedModel: isSupportedChatModel(migratedState.selectedModel)
-            ? migratedState.selectedModel
-            : DEFAULT_MODEL,
-        }
-      },
+      version: STORE_VERSION,
+      migrate: migrateChatState,
     },
   ),
 )

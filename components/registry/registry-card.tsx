@@ -1,382 +1,184 @@
-"use client"
-
 import SaveToCollectionDialog from "@/components/collections/save-to-collection-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { Card } from "@/components/ui/card"
 import { MCPServerWithReviewSummary } from "@/lib/registry"
-import { Book, BookmarkIcon, Copy, ExternalLink, Settings, ThumbsUp, User, Users, Wifi } from "lucide-react"
-import Image from "next/image"
+import { cn } from "@/lib/utils"
+import { BookmarkIcon, FileCog, Scale, Star, ThumbsUp, TriangleAlert, Wifi, Wrench } from "lucide-react"
 import Link from "next/link"
-import { toast } from "sonner"
-import GitHub from "../icons/github"
+import { getLicenseDisplayText } from "./license"
 
 interface RegistryCardProps {
   item: MCPServerWithReviewSummary
   children?: React.ReactNode
 }
 
-const getLicenseDisplayText = (license: string | undefined): string => {
-  if (!license) return "Unknown"
+const MAX_TAGS = 3
 
-  // If license is a string (URI), return it as-is
-  if (typeof license === "string") {
-    license = license.split("/").pop()?.replace(".html", "") || license
-    return license
-  }
+function getServerHref(item: MCPServerWithReviewSummary): string {
+  return `/registry/${encodeURIComponent(item.identifier || item["@id"] || "").replaceAll("%2F", "/")}`
+}
 
-  return "Unknown"
+interface MetaItemProps {
+  icon: typeof Star
+  label?: string
+  children: React.ReactNode
+  className?: string
+}
+
+function MetaItem({ icon: Icon, label, children, className }: MetaItemProps) {
+  return (
+    <span className={cn("inline-flex items-center gap-1 whitespace-nowrap", className)}>
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      {children}
+      {label && <span className="sr-only">{label}</span>}
+    </span>
+  )
 }
 
 export default function RegistryCard({ item, children }: RegistryCardProps) {
   const licenseText = getLicenseDisplayText(item.license)
+  const hasLicense = licenseText !== "Unknown"
+  const keywords = item.keywords ?? []
+  const extraTags = keywords.length - MAX_TAGS
+  const language = item.programmingLanguage?.[0]
+  const serverId = item.identifier || item["@id"] || ""
 
   return (
-    <TooltipProvider>
-      <Card
-        className="h-full flex flex-col hover:shadow-lg transition-all duration-200 border-border/50 hover:border-border group relative"
-        itemScope
-        itemType="https://schema.org/SoftwareApplication"
-        itemID={item["@id"]}
-      >
-        {/* Installation Available Indicator - Floating Badge */}
-        {(item.installationConfig || item.url) && (
-          <div className="absolute -top-3 -right-3 z-10 flex gap-1">
-            {item.url && (
-              <Badge
-                variant="default"
-                className="text-xs bg-blue-600 hover:bg-blue-700 text-white border-2 border-white dark:border-gray-950 shadow-md"
-              >
-                <Wifi className="w-3 h-3 mr-1" />
-                Remote
+    <Card
+      className="group/card hover:border-primary/40 has-[[data-card-link]:focus-visible]:border-ring has-[[data-card-link]:focus-visible]:ring-ring relative flex h-full flex-col gap-4 p-5 transition-[border-color,box-shadow] duration-200 hover:shadow-md has-[[data-card-link]:focus-visible]:ring-[3px]"
+      itemScope
+      itemType="https://schema.org/SoftwareApplication"
+      itemID={item["@id"]}
+    >
+      {item.additionalType?.map((type, index) => <link key={index} itemProp="additionalType" href={type} />) || (
+        <>
+          <link itemProp="additionalType" href="https://schema.org/SoftwareSourceCode" />
+          <link itemProp="additionalType" href="https://schema.org/ScholarlyArticle" />
+        </>
+      )}
+      {item.identifier && <meta itemProp="identifier" content={item.identifier} />}
+      {item.applicationCategory && <meta itemProp="applicationCategory" content={item.applicationCategory} />}
+      {item.datePublished && <meta itemProp="datePublished" content={item.datePublished} />}
+      {item.operatingSystem?.map((os, index) => (
+        <meta key={index} itemProp="operatingSystem" content={os} />
+      ))}
+      {item.featureList?.map((feature, index) => (
+        <meta key={index} itemProp="featureList" content={feature} />
+      ))}
+      {item.programmingLanguage?.map((lang, index) => (
+        <meta key={index} itemProp="programmingLanguage" content={lang} />
+      ))}
+      {hasLicense && item.license && <meta itemProp="license" content={item.license} />}
+      {item.url && <link itemProp="url" href={item.url} />}
+      {item.codeRepository && <link itemProp="codeRepository" href={item.codeRepository} />}
+      {item.softwareHelp?.url && <link itemProp="softwareHelp" href={item.softwareHelp.url} />}
+      {item.maintainer?.map((maintainer, index) => (
+        <div key={index} itemProp="maintainer" itemScope itemType={`https://schema.org/${maintainer["@type"]}`} hidden>
+          <meta itemProp="name" content={maintainer.name} />
+          {maintainer.identifier && <meta itemProp="identifier" content={maintainer.identifier} />}
+          {maintainer.url && <meta itemProp="url" content={maintainer.url} />}
+        </div>
+      ))}
+
+      <div className="flex items-start gap-3">
+        <h3 className="min-w-0 flex-1 text-lg leading-snug font-semibold tracking-tight" itemProp="name">
+          <Link
+            href={getServerHref(item)}
+            data-card-link
+            className="group-hover/card:text-primary line-clamp-2 outline-hidden transition-colors after:absolute after:inset-0 after:rounded-lg after:content-['']"
+          >
+            {item.name}
+          </Link>
+        </h3>
+        <SaveToCollectionDialog mcpServerId={serverId} serverName={item.name}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-foreground relative z-10 -mt-1 -mr-2"
+            aria-label={`Save ${item.name} to a collection`}
+          >
+            <BookmarkIcon />
+          </Button>
+        </SaveToCollectionDialog>
+      </div>
+
+      {item.upstream?.status === "deprecated" && (
+        <Badge
+          variant="outline"
+          className="border-destructive/40 text-destructive-text -mt-2"
+          title={item.upstream.statusMessage ?? undefined}
+        >
+          <TriangleAlert aria-hidden />
+          Deprecated upstream
+        </Badge>
+      )}
+
+      <p className="text-muted-foreground line-clamp-3 text-sm leading-relaxed" itemProp="description">
+        {item.description}
+      </p>
+
+      {keywords.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5" aria-label="Tags">
+          {keywords.slice(0, MAX_TAGS).map((keyword) => (
+            <li key={keyword}>
+              <Badge variant="secondary" className="max-w-48 font-medium" itemProp="keywords">
+                <span className="min-w-0 truncate">{keyword}</span>
               </Badge>
-            )}
-            {item.installationConfig && (
-              <Badge
-                variant="default"
-                className="text-xs bg-blue-600 hover:bg-blue-700 text-white border-2 border-white dark:border-gray-950 shadow-md"
-              >
-                <Settings className="w-3 h-3 mr-1" />
-                mcp.json
+            </li>
+          ))}
+          {extraTags > 0 && (
+            <li>
+              <Badge variant="outline" className="text-muted-foreground font-medium">
+                +{extraTags}
               </Badge>
-            )}
-          </div>
-        )}
+            </li>
+          )}
+        </ul>
+      )}
 
-        {/* Additional types for enhanced semantic markup */}
-        {item.additionalType?.map((type, index) => <link key={index} itemProp="additionalType" href={type} />) || (
-          <>
-            <link itemProp="additionalType" href="https://schema.org/SoftwareSourceCode" />
-            <link itemProp="additionalType" href="https://schema.org/ScholarlyArticle" />
-          </>
-        )}
+      {children && <div className="relative z-10 space-y-2 text-sm">{children}</div>}
 
-        {item.identifier && <meta itemProp="identifier" content={item.identifier} />}
-
-        {/* Application category */}
-        {item.applicationCategory && <meta itemProp="applicationCategory" content={item.applicationCategory} />}
-
-        {/* Date published */}
-        {item.datePublished && <meta itemProp="datePublished" content={item.datePublished} />}
-
-        {/* Operating systems */}
-        {item.operatingSystem?.map((os, index) => (
-          <meta key={index} itemProp="operatingSystem" content={os} />
-        ))}
-
-        {/* Features */}
-        {item.featureList?.map((feature, index) => (
-          <meta key={index} itemProp="featureList" content={feature} />
-        ))}
-
-        <CardHeader className="pb-4">
-          <div className="flex items-start justify-between gap-3 mb-2">
-            <CardTitle
-              className="text-xl font-bold tracking-tight line-clamp-2 group-hover:text-primary transition-colors flex-1 min-w-0"
-              title={item.name}
-              itemProp="name"
-            >
-              <Link
-                href={`/registry/${encodeURIComponent(item.identifier || item["@id"] || "").replaceAll("%2F", "/")}`}
-                className="block overflow-hidden truncate"
-              >
-                {item.name}
-              </Link>
-            </CardTitle>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {/* GitHub Stars Badge */}
-              {item.githubStars !== undefined && item.githubStars > 0 && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="flex items-center gap-1 bg-gray-50 dark:bg-gray-900/50 px-2 py-1 rounded-md border border-gray-200 dark:border-gray-800/50 cursor-help">
-                      <GitHub className="h-3 w-3 text-gray-600 dark:text-gray-400" />
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {item.githubStars.toLocaleString()}
-                      </span>
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>GitHub Stars</p>
-                  </TooltipContent>
-                </Tooltip>
-              )}
-
-              {/* Vote Score Badge */}
-              {item.aggregateRating.totalReviews > 0 && (
-                <div className="flex items-center gap-1 bg-green-50 dark:bg-green-950/30 px-2 py-1 rounded-md border border-green-200 dark:border-green-800/50">
-                  <ThumbsUp className="h-3 w-3 text-green-500" />
-                  <span className="text-sm font-medium text-green-700 dark:text-green-300">
-                    {item.aggregateRating.netVotes}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <Separator />
-
-          <CardDescription className="pt-3 leading-relaxed text-muted-foreground line-clamp-3" itemProp="description">
-            {item.description}
-          </CardDescription>
-
-          {/* Maintainers Section */}
-          <div className="space-y-2 mt-3 pb-3">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Maintainer(s)</span>
-
-            <div className="flex flex-wrap gap-2">
-              {item.maintainer?.map((maintainer, index) => (
-                <Tooltip key={index}>
-                  <TooltipTrigger asChild>
-                    <Link href={maintainer.url ?? "#"}>
-                      <div
-                        itemProp="maintainer"
-                        itemScope
-                        itemType={`https://schema.org/${maintainer["@type"]}`}
-                        style={{ display: "none" }}
-                      >
-                        <meta itemProp="name" content={maintainer.name} />
-                        {maintainer.identifier && <meta itemProp="identifier" content={maintainer.identifier} />}
-                        {maintainer.url && <meta itemProp="url" content={maintainer.url} />}
-                      </div>
-
-                      {maintainer.url && maintainer.url.startsWith("https://github.com/") ? (
-                        (() => {
-                          const parts = maintainer.url.split("github.com/")
-                          const username = parts[1]?.split("/")[0]
-                          if (username) {
-                            return (
-                              <Image
-                                src={`https://github.com/${username}.png?size=40`}
-                                alt={`${maintainer.name}'s GitHub avatar`}
-                                className="size-6 rounded-full"
-                                width={24}
-                                height={24}
-                                unoptimized
-                                itemProp="image"
-                              />
-                            )
-                          }
-                          // Fallback if username extraction fails
-                          return maintainer["@type"] === "Person" ? (
-                            <User className="size-6 text-muted-foreground" />
-                          ) : (
-                            <Users className="size-6 text-muted-foreground" />
-                          )
-                        })()
-                      ) : maintainer["@type"] === "Person" ? (
-                        <User className="size-6 text-muted-foreground" />
-                      ) : (
-                        <Users className="size-6 text-muted-foreground" />
-                      )}
-                    </Link>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{maintainer.name}</p>
-                  </TooltipContent>
-                </Tooltip>
-              ))}
-            </div>
-          </div>
-
-          {/* Tags Section */}
-          <div className="space-y-3">
-            {/* License and Programming Languages */}
-            <div className="space-y-2">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                License & Tech Stack
+      <div className="text-muted-foreground mt-auto flex items-center gap-3 border-t pt-3 text-xs">
+        <span className="flex min-w-0 flex-1 items-center gap-3">
+          {item.url && (
+            <MetaItem icon={Wifi} className="text-primary font-medium">
+              Remote
+            </MetaItem>
+          )}
+          {item.installationConfig && (
+            <MetaItem icon={FileCog} className="text-primary font-medium">
+              mcp.json
+            </MetaItem>
+          )}
+          {hasLicense && (
+            <MetaItem icon={Scale} label="License" className="min-w-0">
+              <span className="truncate" title={licenseText}>
+                {licenseText}
               </span>
-              <div className="flex flex-wrap gap-1">
-                {item.license !== "Unknown" && item.license && <meta itemProp="license" content={item.license} />}
-                {/* License */}
-                {item.license && (
-                  <Badge
-                    variant={licenseText !== "Unknown" ? "default" : "secondary"}
-                    className={`text-xs ${
-                      licenseText !== "Unknown"
-                        ? "bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-950/30 dark:text-green-300 dark:hover:bg-green-900/40"
-                        : ""
-                    }`}
-                    itemProp="license"
-                  >
-                    {licenseText}
-                  </Badge>
-                )}
+            </MetaItem>
+          )}
+          {language && <span className="hidden whitespace-nowrap sm:inline">{language}</span>}
+        </span>
 
-                {/* Programming Languages */}
-                {item.programmingLanguage?.slice(0, 3).map((lang, index) => (
-                  <Badge
-                    key={index}
-                    variant="outline"
-                    className="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/30 dark:text-indigo-300 dark:hover:bg-indigo-900/40"
-                    itemProp="programmingLanguage"
-                  >
-                    {lang}
-                  </Badge>
-                ))}
-                {item.programmingLanguage && item.programmingLanguage.length > 3 && (
-                  <Badge variant="outline" className="text-xs">
-                    +{item.programmingLanguage.length - 3} more
-                  </Badge>
-                )}
-              </div>
-            </div>
-
-            {/* Keywords */}
-            {item.keywords && item.keywords.length > 0 && (
-              <div className="space-y-2">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tags</span>
-                <div className="flex flex-wrap gap-1">
-                  {item.keywords.slice(0, 4).map((keyword, index) => (
-                    <Badge
-                      key={index}
-                      variant="secondary"
-                      className="text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-900/40"
-                      itemProp="keywords"
-                    >
-                      {keyword}
-                    </Badge>
-                  ))}
-                  {item.keywords.length > 4 && (
-                    <Badge variant="outline" className="text-xs">
-                      +{item.keywords.length - 4} more
-                    </Badge>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Keywords */}
-            {item.featureList && item.featureList.length > 0 && (
-              <div className="space-y-2">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Features</span>
-                <div className="flex flex-wrap gap-1">
-                  {item.featureList.slice(0, 4).map((keyword, index) => (
-                    <Badge
-                      key={index}
-                      variant="secondary"
-                      className="text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-900/40"
-                      itemProp="featureList"
-                    >
-                      {keyword}
-                    </Badge>
-                  ))}
-                  {item.featureList.length > 4 && (
-                    <Badge variant="outline" className="text-xs">
-                      +{item.featureList.length - 4} more
-                    </Badge>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {item.url && (
-              <div className="space-y-2">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  Remote MCP server
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    asChild
-                    variant="outline"
-                    size="sm"
-                    className="w-full cursor-pointer"
-                    itemProp="url"
-                    onClick={() => {
-                      navigator.clipboard.writeText(item.url || "")
-                      toast.success("Installation URL copied to clipboard", {
-                        description: "You can now paste it into your MCP client.",
-                      })
-                    }}
-                  >
-                    <span>
-                      <span className="truncate">{item.url}</span>
-                      <Copy className="inline-block h-4 w-4 ml-1 cursor-pointer opacity-50 hover:opacity-100" />
-                    </span>
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        </CardHeader>
-
-        <CardContent className="flex-1 flex flex-col justify-end pt-0">
-          {children}
-
-          <Separator className="my-4" />
-
-          <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-4 gap-2">
-              <div className="col-span-3">
-                <Button asChild variant="default" size="sm" className="w-full group/btn">
-                  <Link
-                    href={`/registry/${encodeURIComponent(item.identifier || item["@id"] || "").replaceAll(
-                      "%2F",
-                      "/",
-                    )}`}
-                  >
-                    <Book className="h-4 w-4 mr-2" />
-                    View Details
-                  </Link>
-                </Button>
-              </div>
-              <SaveToCollectionDialog mcpServerId={item.identifier || item["@id"] || ""} serverName={item.name}>
-                <Button variant="outline" size="sm" className="w-full">
-                  <BookmarkIcon className="h-4 w-4" />
-                </Button>
-              </SaveToCollectionDialog>
-            </div>
-
-            {/* Dynamic layout based on available links */}
-            {(item.codeRepository || item.softwareHelp?.url) && (
-              <div
-                className={`grid gap-2 ${item.codeRepository && item.softwareHelp?.url ? "grid-cols-2" : "grid-cols-1"}`}
-              >
-                {item.codeRepository && (
-                  <Button asChild variant="outline" size="sm" className="w-full">
-                    <a href={item.codeRepository} target="_blank" rel="noopener noreferrer" itemProp="codeRepository">
-                      <GitHub className="h-4 w-4 mr-1" />
-                      Code
-                      <ExternalLink className="h-3 w-3 ml-1 opacity-50" />
-                    </a>
-                  </Button>
-                )}
-                {item.softwareHelp?.url && (
-                  <Button asChild variant="outline" size="sm" className="w-full">
-                    <a href={item.softwareHelp.url} target="_blank" rel="noopener noreferrer" itemProp="softwareHelp">
-                      <Book className="h-4 w-4 mr-1" />
-                      <span className="truncate">{item.softwareHelp.name || "Docs"}</span>
-                      <ExternalLink className="h-3 w-3 ml-1 opacity-50" />
-                    </a>
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-    </TooltipProvider>
+        <span className="ml-auto flex shrink-0 items-center gap-3">
+          {item.toolCount !== undefined && item.toolCount > 0 && (
+            <MetaItem icon={Wrench} label="tools">
+              {item.toolCount}
+            </MetaItem>
+          )}
+          {item.aggregateRating.totalReviews > 0 && (
+            <MetaItem icon={ThumbsUp} label="net helpful votes">
+              {item.aggregateRating.netVotes}
+            </MetaItem>
+          )}
+          {item.githubStars !== undefined && item.githubStars > 0 && (
+            <MetaItem icon={Star} label="GitHub stars" className="text-foreground font-medium">
+              {item.githubStars.toLocaleString("en-US")}
+            </MetaItem>
+          )}
+        </span>
+      </div>
+    </Card>
   )
 }

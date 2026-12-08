@@ -13,10 +13,10 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { useSession } from "@/lib/auth-client"
 import { hasCollectionsProperty } from "@/types/api"
 import { Collection } from "@prisma/client"
 import { BookmarkIcon, PlusCircle } from "lucide-react"
-import { useSession } from "next-auth/react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import CreateCollectionDialog from "./create-collection-dialog"
@@ -92,7 +92,7 @@ export default function SaveToCollectionDialog({ children, mcpServerId, serverNa
 
   useEffect(() => {
     if (open && session?.user?.id) {
-      loadCollections()
+      void loadCollections()
     }
   }, [open, session?.user?.id, loadCollections])
 
@@ -175,7 +175,7 @@ export default function SaveToCollectionDialog({ children, mcpServerId, serverNa
 
   const handleCollectionCreated = (newCollection: Collection) => {
     // Refresh collections immediately when a new one is created
-    loadCollections().then(() => {
+    void loadCollections().then(() => {
       // Auto-select the newly created collection
       setSelectedCollections((prev) => [...prev, newCollection.id])
     })
@@ -212,16 +212,16 @@ export default function SaveToCollectionDialog({ children, mcpServerId, serverNa
               <Label>Select Collections</Label>
               <CreateCollectionDialog onCollectionCreated={handleCollectionCreated}>
                 <Button variant="outline" size="sm">
-                  <PlusCircle className="h-4 w-4 mr-2" />
+                  <PlusCircle className="mr-2 h-4 w-4" />
                   New Collection
                 </Button>
               </CreateCollectionDialog>
             </div>
 
             {loadingCollections ? (
-              <div className="text-center py-4 text-muted-foreground">Loading collections...</div>
+              <div className="text-muted-foreground py-4 text-center">Loading collections...</div>
             ) : collections.length > 0 ? (
-              <div className="space-y-3 max-h-60 overflow-y-auto">
+              <div className="max-h-60 space-y-3 overflow-y-auto">
                 {collections.map((collection) => (
                   <div key={collection.id} className="flex items-start space-x-3">
                     <Checkbox
@@ -230,21 +230,21 @@ export default function SaveToCollectionDialog({ children, mcpServerId, serverNa
                       checked={selectedCollections.includes(collection.id)}
                       onCheckedChange={() => handleCollectionToggle(collection.id)}
                     />
-                    <div className="flex-1 min-w-0">
+                    <div className="min-w-0 flex-1">
                       <label
                         htmlFor={collection.id}
-                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                        className="cursor-pointer text-sm leading-none font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                       >
                         {collection.name}
-                        {collection.isDefault && <span className="ml-2 text-xs text-muted-foreground">(Default)</span>}
+                        {collection.isDefault && <span className="text-muted-foreground ml-2 text-xs">(Default)</span>}
                         {collection.containsServer && (
-                          <span className="ml-2 text-xs text-blue-600 font-medium">✓ Already added</span>
+                          <span className="ml-2 text-xs font-medium text-blue-600">✓ Already added</span>
                         )}
                       </label>
                       {collection.description && (
-                        <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{collection.description}</p>
+                        <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">{collection.description}</p>
                       )}
-                      <p className="text-xs text-muted-foreground mt-1">
+                      <p className="text-muted-foreground mt-1 text-xs">
                         {collection._count.items} server{collection._count.items !== 1 ? "s" : ""}
                       </p>
                     </div>
@@ -252,12 +252,12 @@ export default function SaveToCollectionDialog({ children, mcpServerId, serverNa
                 ))}
               </div>
             ) : (
-              <div className="text-center py-4">
-                <BookmarkIcon className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
-                <p className="text-sm text-muted-foreground mb-3">You don&apos;t have any collections yet.</p>
+              <div className="py-4 text-center">
+                <BookmarkIcon className="text-muted-foreground mx-auto mb-2 h-8 w-8" />
+                <p className="text-muted-foreground mb-3 text-sm">You don&apos;t have any collections yet.</p>
                 <CreateCollectionDialog onCollectionCreated={handleCollectionCreated}>
                   <Button variant="outline" size="sm">
-                    <PlusCircle className="h-4 w-4 mr-2" />
+                    <PlusCircle className="mr-2 h-4 w-4" />
                     Create Your First Collection
                   </Button>
                 </CreateCollectionDialog>

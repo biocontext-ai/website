@@ -1,27 +1,17 @@
 "use client"
 
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard"
 import { cn } from "@/lib/utils"
-import { toHtml } from "hast-util-to-html"
+import type { Root as HastRoot, RootContent } from "hast"
 import "highlight.js/styles/github-dark.css"
-import DOMPurify from "isomorphic-dompurify"
 import { createLowlight } from "lowlight"
 import { Check, Copy } from "lucide-react"
 import React from "react"
 
-// Import only essential languages to keep bundle size small
 import bash from "highlight.js/lib/languages/bash"
 import json from "highlight.js/lib/languages/json"
 import python from "highlight.js/lib/languages/python"
 import typescript from "highlight.js/lib/languages/typescript"
-
-// DOMPurify configuration for syntax highlighting
-// Only allow tags and attributes needed for code highlighting
-const SANITIZE_CONFIG = {
-  ALLOWED_TAGS: ["span", "code", "pre", "br"],
-  ALLOWED_ATTR: ["class"],
-  KEEP_CONTENT: true,
-  RETURN_TRUSTED_TYPE: false,
-}
 
 interface CodeBlockProps {
   value: string
@@ -31,10 +21,8 @@ interface CodeBlockProps {
   editable?: boolean
 }
 
-// Create and configure lowlight instance once at module level
 const lowlight = createLowlight()
 
-// Register essential languages for README/documentation
 lowlight.register("javascript", typescript)
 lowlight.register("js", typescript)
 lowlight.register("typescript", typescript)
@@ -47,6 +35,30 @@ lowlight.register("shell", bash)
 lowlight.register("json", json)
 lowlight.register("jsonc", json)
 
+function renderHighlightNodes(nodes: RootContent[]): React.ReactNode[] {
+  return nodes.map((node, index) => {
+    if (node.type === "text") return node.value
+    if (node.type !== "element") return null
+    const classNames = node.properties.className
+    return (
+      <span key={index} className={Array.isArray(classNames) ? classNames.join(" ") : undefined}>
+        {renderHighlightNodes(node.children)}
+      </span>
+    )
+  })
+}
+
+function highlight(value: string, language: string): React.ReactNode {
+  if (!lowlight.registered(language)) return value
+  try {
+    const tree: HastRoot = lowlight.highlight(language, value)
+    return renderHighlightNodes(tree.children)
+  } catch (error) {
+    console.error("Failed to highlight code:", error)
+    return value
+  }
+}
+
 const CodeBlock: React.FC<CodeBlockProps> = ({
   value,
   language = "text",
@@ -54,68 +66,26 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
   showCopyButton = true,
   editable = false,
 }) => {
-  const [isCopied, setIsCopied] = React.useState(false)
-  const [highlightedCode, setHighlightedCode] = React.useState<string>("")
-  const [isLoading, setIsLoading] = React.useState(true)
+  const { copied: isCopied, copy } = useCopyToClipboard()
   const [editableValue, setEditableValue] = React.useState(value)
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
-
-  React.useEffect(() => {
-    const highlightCode = () => {
-      try {
-        if (lowlight.registered(language)) {
-          const tree = lowlight.highlight(language, value)
-          const html = toHtml(tree, {
-            allowDangerousCharacters: true,
-            closeSelfClosing: false,
-          })
-          // Sanitize HTML with DOMPurify before setting state
-          const sanitizedHtml = DOMPurify.sanitize(html, SANITIZE_CONFIG)
-          setHighlightedCode(sanitizedHtml)
-        } else {
-          // Fallback for unsupported languages - escape HTML
-          const escapedValue = value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-          setHighlightedCode(escapedValue)
-        }
-      } catch (error) {
-        console.error("Failed to highlight code:", error)
-        // Fallback - escape HTML
-        const escapedValue = value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-        setHighlightedCode(escapedValue)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    highlightCode()
-  }, [value, language])
-
-  const handleCopy = async () => {
-    try {
-      const textToCopy = editable ? editableValue : value
-      await navigator.clipboard.writeText(textToCopy)
-      setIsCopied(true)
-      setTimeout(() => setIsCopied(false), 2000)
-    } catch (error) {
-      console.error("Failed to copy code:", error)
-    }
-  }
+  const highlightedCode = React.useMemo(() => highlight(value, language), [value, language])
 
   React.useEffect(() => {
     if (editable && textareaRef.current) {
-      // Auto-resize textarea to fit content
       textareaRef.current.style.height = "auto"
       textareaRef.current.style.height = textareaRef.current.scrollHeight + "px"
     }
   }, [editableValue, editable])
 
   return (
-    <div className={cn("relative group code-block", className)}>
+    <div className={cn("not-prose group code-block relative", className)}>
       {showCopyButton && (
         <button
-          onClick={handleCopy}
-          className="absolute top-2 right-2 z-10 p-2 rounded-md bg-muted hover:bg-muted/80 transition-colors opacity-0 group-hover:opacity-100"
-          aria-label="Copy code"
+          type="button"
+          onClick={() => void copy(editable ? editableValue : value)}
+          className="bg-muted hover:bg-muted/80 focus-visible:ring-ring absolute top-2 right-2 z-10 rounded-md p-2 transition-[opacity,background-color] group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-hidden md:opacity-0"
+          aria-label={isCopied ? "Copied" : "Copy code"}
         >
           {isCopied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
         </button>
@@ -125,18 +95,16 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
           ref={textareaRef}
           value={editableValue}
           onChange={(e) => setEditableValue(e.target.value)}
-          className="hljs rounded-lg overflow-x-auto p-4 text-sm font-mono leading-relaxed whitespace-pre w-full resize-none bg-transparent border-none outline-none focus:ring-2 focus:ring-primary/50"
+          className="hljs focus:ring-primary/50 w-full resize-none overflow-x-auto rounded-lg border-none bg-transparent p-4 font-mono text-sm leading-relaxed whitespace-pre outline-hidden focus:ring-2"
           spellCheck={false}
         />
-      ) : isLoading ? (
-        <pre className="hljs rounded-lg overflow-x-auto p-4 whitespace-pre">
-          <code className="text-sm font-mono">{value}</code>
-        </pre>
       ) : (
         <pre
-          className="hljs rounded-lg overflow-x-auto p-4 text-sm font-mono leading-relaxed whitespace-pre"
-          dangerouslySetInnerHTML={{ __html: highlightedCode }}
-        />
+          tabIndex={0}
+          className="hljs dark:border-border overflow-x-auto rounded-lg border border-transparent p-4 font-mono text-sm leading-relaxed whitespace-pre"
+        >
+          <code>{highlightedCode}</code>
+        </pre>
       )}
     </div>
   )

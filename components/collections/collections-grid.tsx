@@ -2,10 +2,9 @@
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useSession } from "@/lib/auth-client"
 import { CollectionWithOwner } from "@/lib/collections"
-import { BookmarkIcon, Edit, Globe, Lock, User } from "lucide-react"
-import { useSession } from "next-auth/react"
+import { BookmarkIcon, Globe, Lock, Pencil } from "lucide-react"
 import Link from "next/link"
 import EditCollectionDialog from "./edit-collection-dialog"
 
@@ -27,84 +26,87 @@ export default function CollectionsGrid({
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {collections.map((collection) => (
-        <Card
-          key={collection.id}
-          className="hover:shadow-lg transition-all duration-200 border-border/50 hover:border-border group flex flex-col"
-        >
-          <CardHeader className="flex-1">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <CardTitle className="text-lg font-semibold line-clamp-2 group-hover:text-primary transition-colors">
-                  <Link href={`/collection/${collection.slug}`}>{collection.name}</Link>
-                  {collection.isDefault && (
-                    <Badge variant="secondary" className="ml-2 text-xs">
-                      Default
-                    </Badge>
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {collections.map((collection) => {
+        const itemCount = collection._count.items
+        const canEdit = showEditButton && session?.user?.id === collection.ownerId
+
+        return (
+          <li key={collection.id} className="flex">
+            <article className="group bg-card text-card-foreground hover:border-primary/40 relative flex w-full flex-col rounded-xl border p-5 shadow-xs transition-[border-color,box-shadow] hover:shadow-md">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="group-hover:text-primary min-w-0 text-lg leading-snug font-semibold wrap-anywhere transition-colors">
+                  <Link
+                    href={`/collection/${collection.slug}`}
+                    className="focus-visible:after:ring-ring line-clamp-2 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-hidden focus-visible:after:ring-2"
+                  >
+                    {collection.name}
+                  </Link>
+                </h3>
+                {canEdit && (
+                  <EditCollectionDialog collection={collection} onUpdate={() => window.location.reload()}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="relative z-10 -mt-1 -mr-2 size-8 shrink-0"
+                      aria-label={`Edit ${collection.name}`}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                  </EditCollectionDialog>
+                )}
+              </div>
+
+              {showOwner && collection.owner && (
+                <p className="text-muted-foreground mt-1 text-sm">by {collection.owner.name || "Anonymous"}</p>
+              )}
+
+              {collection.description && (
+                <p className="text-muted-foreground mt-3 line-clamp-2 text-sm leading-relaxed">
+                  {collection.description}
+                </p>
+              )}
+
+              {collection.keywords && collection.keywords.length > 0 && (
+                <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Keywords">
+                  {collection.keywords.slice(0, 3).map((keyword) => (
+                    <li key={keyword}>
+                      <Badge variant="secondary" className="font-medium">
+                        {keyword}
+                      </Badge>
+                    </li>
+                  ))}
+                  {collection.keywords.length > 3 && (
+                    <li>
+                      <Badge variant="outline">+{collection.keywords.length - 3}</Badge>
+                    </li>
                   )}
-                </CardTitle>
+                </ul>
+              )}
 
-                {showOwner && collection.owner && (
-                  <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
-                    <User className="h-3 w-3" />
-                    <span>{collection.owner.name || "Anonymous"}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                {collection.isPublic ? (
-                  <Globe className="h-4 w-4 text-blue-500" />
-                ) : (
-                  <Lock className="h-4 w-4 text-gray-500" />
-                )}
-
-                <div className="flex items-center gap-1 bg-gray-50 dark:bg-gray-900/50 px-2 py-1 rounded-md border">
-                  <BookmarkIcon className="h-3 w-3 text-gray-600 dark:text-gray-400" />
-                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {collection._count.items}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {collection.description && (
-              <CardDescription className="line-clamp-2 mt-2">{collection.description}</CardDescription>
-            )}
-
-            {collection.keywords && collection.keywords.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-3">
-                {collection.keywords.slice(0, 3).map((keyword, index) => (
-                  <Badge key={index} variant="outline" className="text-xs">
-                    {keyword}
-                  </Badge>
-                ))}
-                {collection.keywords.length > 3 && (
-                  <Badge variant="outline" className="text-xs">
-                    +{collection.keywords.length - 3} more
+              <div className="text-muted-foreground mt-auto flex items-center gap-4 pt-5 text-sm">
+                <span className="flex items-center gap-1.5">
+                  <BookmarkIcon className="size-4" aria-hidden="true" />
+                  {itemCount} {itemCount === 1 ? "server" : "servers"}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  {collection.isPublic ? (
+                    <Globe className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Lock className="size-4" aria-hidden="true" />
+                  )}
+                  {collection.isPublic ? "Public" : "Private"}
+                </span>
+                {collection.isDefault && (
+                  <Badge variant="outline" className="ml-auto">
+                    Default
                   </Badge>
                 )}
               </div>
-            )}
-          </CardHeader>
-
-          <CardContent className="pt-0 space-y-2">
-            <Button asChild variant="default" size="sm" className="w-full">
-              <Link href={`/collection/${collection.slug}`}>View Collection</Link>
-            </Button>
-
-            {showEditButton && session?.user?.id === collection.ownerId && (
-              <EditCollectionDialog collection={collection} onUpdate={() => window.location.reload()}>
-                <Button variant="outline" size="sm" className="w-full gap-2">
-                  <Edit className="h-4 w-4" />
-                  Edit
-                </Button>
-              </EditCollectionDialog>
-            )}
-          </CardContent>
-        </Card>
-      ))}
-    </div>
+            </article>
+          </li>
+        )
+      })}
+    </ul>
   )
 }

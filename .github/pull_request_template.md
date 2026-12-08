@@ -15,7 +15,7 @@
 
 ## Component/Feature Area
 **Select the areas affected by this PR:**
-- [ ] Authentication/Auth.js
+- [ ] Authentication/Better Auth
 - [ ] Registry/MCP Servers
 - [ ] Chat/AI Integration
 - [ ] Blog/Content Management

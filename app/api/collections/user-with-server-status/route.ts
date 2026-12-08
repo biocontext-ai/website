@@ -2,7 +2,7 @@ import { createAuthHandler } from "@/lib/auth"
 import { getUserCollectionsWithServerStatus } from "@/lib/collections"
 import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { logger } from "@/lib/monitoring"
-import { connection, NextRequest } from "next/server"
+import { connection, NextRequest, NextResponse } from "next/server"
 
 export const GET = createAuthHandler(async (request: NextRequest, user) => {
   await connection()
@@ -13,7 +13,7 @@ export const GET = createAuthHandler(async (request: NextRequest, user) => {
     const mcpServerId = url.searchParams.get("mcpServerId")
 
     if (!mcpServerId) {
-      return createErrorResponse("MCP server ID is required")
+      return NextResponse.json({ error: "MCP server ID is required" }, { status: 400 })
     }
 
     const collections = await getUserCollectionsWithServerStatus(user.id, mcpServerId)

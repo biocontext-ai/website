@@ -1,18 +1,19 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { ThumbsDown, ThumbsUp, Trash2 } from "lucide-react"
+import { CheckCircle2, Clock, Info, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { useToast } from "@/hooks/use-toast"
 import { hasErrorProperty } from "@/types/api"
+import { toast } from "sonner"
 
 const reviewFormSchema = z.object({
   name: z
@@ -48,7 +49,6 @@ export default function ReviewForm({ mcpServerId, serverName, onSuccess, existin
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const router = useRouter()
-  const { toast } = useToast()
 
   const form = useForm<ReviewFormValues>({
     resolver: zodResolver(reviewFormSchema),
@@ -79,24 +79,15 @@ export default function ReviewForm({ mcpServerId, serverName, onSuccess, existin
         throw new Error(errorMessage)
       }
 
-      toast({
-        title: existingReview ? "Review updated successfully!" : "Review submitted successfully!",
-        description: existingReview
-          ? existingReview.isApproved
-            ? "Your updated review is pending admin approval and will be visible once re-approved."
-            : "Your updated review is pending admin approval and will be visible once approved."
-          : "Your review is pending admin approval and will be visible once approved.",
+      toast.success(existingReview ? "Review updated" : "Review submitted", {
+        description: "An admin checks each review before it appears.",
       })
 
       onSuccess?.()
       router.refresh()
     } catch (error) {
       console.error("Error submitting review:", error)
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to submit review. Please try again.",
-        variant: "destructive",
-      })
+      toast.error("Could not save your review", { description: error instanceof Error ? error.message : undefined })
     } finally {
       setIsSubmitting(false)
     }
@@ -121,20 +112,13 @@ export default function ReviewForm({ mcpServerId, serverName, onSuccess, existin
         throw new Error(errorMessage)
       }
 
-      toast({
-        title: "Review deleted successfully",
-        description: "Your review has been removed.",
-      })
+      toast.success("Review deleted")
 
       onSuccess?.()
       router.refresh()
     } catch (error) {
       console.error("Error deleting review:", error)
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to delete review. Please try again.",
-        variant: "destructive",
-      })
+      toast.error("Could not delete your review", { description: error instanceof Error ? error.message : undefined })
     } finally {
       setIsDeleting(false)
     }
@@ -150,7 +134,7 @@ export default function ReviewForm({ mcpServerId, serverName, onSuccess, existin
           onClick={() => form.setValue("isHelpful", true)}
           className="flex items-center space-x-2"
         >
-          <ThumbsUp className="w-5 h-5" />
+          <ThumbsUp className="h-5 w-5" />
           <span>Yes, it helped</span>
         </Button>
         <Button
@@ -160,7 +144,7 @@ export default function ReviewForm({ mcpServerId, serverName, onSuccess, existin
           onClick={() => form.setValue("isHelpful", false)}
           className="flex items-center space-x-2"
         >
-          <ThumbsDown className={`w-5 h-5`} />
+          <ThumbsDown className={`h-5 w-5`} />
           <span>No, it didn&apos;t help</span>
         </Button>
       </div>
@@ -169,43 +153,27 @@ export default function ReviewForm({ mcpServerId, serverName, onSuccess, existin
 
   return (
     <div className="space-y-6">
-      {/* Admin approval notice - only show for new reviews */}
       {!existingReview && (
-        <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg dark:bg-yellow-900/50 dark:border-yellow-700">
-          <p className="text-sm text-yellow-800 dark:text-yellow-200">
-            <strong>Review Moderation:</strong> All reviews require admin approval before being published. Your review
-            will be visible to others once it has been reviewed and approved by our team.
-          </p>
-        </div>
+        <Alert>
+          <Info />
+          <AlertDescription>An admin checks each review before it appears on this page.</AlertDescription>
+        </Alert>
       )}
 
-      {existingReview && (
-        <>
-          {/* Review status indicator */}
-          {existingReview.isPending && !existingReview.isApproved && (
-            <div className="p-4 bg-orange-50 border border-orange-200 rounded-lg dark:bg-orange-900/50 dark:border-orange-700">
-              <p className="text-sm text-orange-800 dark:text-orange-200">
-                <strong>Review Status:</strong> Your review is currently pending admin approval. It will be visible to
-                other users once approved.
-              </p>
-            </div>
-          )}
+      {existingReview?.isPending && !existingReview.isApproved && (
+        <Alert variant="warning">
+          <Clock />
+          <AlertDescription>Your review is waiting for an admin to approve it.</AlertDescription>
+        </Alert>
+      )}
 
-          {existingReview.isApproved && (
-            <div className="p-4 bg-green-50 border border-green-200 rounded-lg dark:bg-green-900/50 dark:border-green-700">
-              <p className="text-sm text-green-800 dark:text-green-200">
-                <strong>Review Status:</strong> Your review has been approved and is visible to other users.
-              </p>
-            </div>
-          )}
-
-          <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg dark:bg-blue-900/50 dark:border-blue-700">
-            <p className="text-sm text-blue-800 dark:text-blue-200">
-              <strong>Editing your review:</strong> You can update your existing review below or delete it if you prefer
-              to start fresh. {existingReview.isApproved ? "Updated reviews will need to be re-approved." : ""}
-            </p>
-          </div>
-        </>
+      {existingReview?.isApproved && (
+        <Alert>
+          <CheckCircle2 />
+          <AlertDescription>
+            Your review is approved and visible to others. If you change it, an admin has to approve it again.
+          </AlertDescription>
+        </Alert>
       )}
 
       <div className="space-y-2">
@@ -290,7 +258,7 @@ export default function ReviewForm({ mcpServerId, serverName, onSuccess, existin
                   "Deleting..."
                 ) : (
                   <>
-                    <Trash2 className="w-4 h-4 mr-2" />
+                    <Trash2 className="mr-2 h-4 w-4" />
                     Delete Review
                   </>
                 )}

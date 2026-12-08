@@ -1,0 +1,23 @@
+{
+  "healthchecks": {
+    "web": [
+      {
+        "type": "startup",
+        "name": "health",
+        "path": "/api/health",
+        "port": 3000,
+        "attempts": 10,
+        "wait": 3,
+        "timeout": 5,
+        "initialDelay": 3
+      }
+    ]
+  },
+  "cron": [
+    { "command": "node scripts/cron.mjs registry-update", "schedule": "0 2 * * *", "concurrency_policy": "forbid" },
+    { "command": "node scripts/cron.mjs sync-official", "schedule": "20 * * * *", "concurrency_policy": "forbid" },
+    { "command": "node scripts/cron.mjs stars", "schedule": "0 3 * * *", "concurrency_policy": "forbid" },
+    { "command": "node scripts/cron.mjs readme", "schedule": "15 3 * * *", "concurrency_policy": "forbid" },
+    { "command": "node scripts/cron.mjs ratelimit-cleanup", "schedule": "30 3 * * *", "concurrency_policy": "forbid" }
+  ]
+}

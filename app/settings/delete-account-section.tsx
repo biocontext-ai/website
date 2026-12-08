@@ -12,15 +12,17 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { useToast } from "@/hooks/use-toast"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { authClient } from "@/lib/auth-client"
+import { clearChatStorage } from "@/stores/chat-storage"
 import { Loader2, Trash2 } from "lucide-react"
-import { signOut } from "next-auth/react"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { toast } from "sonner"
 
 export default function DeleteAccountSection() {
+  const router = useRouter()
   const [isDeleting, setIsDeleting] = useState(false)
-  const { toast } = useToast()
 
   const handleDeleteAccount = async () => {
     setIsDeleting(true)
@@ -34,60 +36,56 @@ export default function DeleteAccountSection() {
         throw new Error(errorData.error || "Failed to delete account")
       }
 
-      toast({
-        title: "Account deleted",
-        description: "Your account has been permanently deleted",
-      })
+      toast.success("Account deleted")
 
-      await signOut({ callbackUrl: "/" })
+      clearChatStorage()
+
+      await authClient.signOut().catch(() => undefined)
+      router.replace("/")
+      router.refresh()
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to delete account",
-        variant: "destructive",
+      toast.error("Could not delete your account", {
+        description: error instanceof Error ? error.message : undefined,
       })
       setIsDeleting(false)
     }
   }
 
   return (
-    <Card className="border-destructive">
+    <Card className="border-destructive/50">
       <CardHeader>
-        <CardTitle className="text-destructive">Danger Zone</CardTitle>
-        <CardDescription>Irreversible actions that affect your account</CardDescription>
+        <CardTitle className="text-destructive-text text-lg" asChild>
+          <h2>Danger zone</h2>
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="font-medium">Delete Account</p>
-            <p className="text-sm text-muted-foreground">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="font-medium">Delete account</p>
+            <p className="text-muted-foreground text-sm">
               Permanently delete your account and all associated data. This action cannot be undone.
             </p>
           </div>
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="destructive" disabled={isDeleting}>
-                {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                Delete Account
+              <Button variant="destructive" disabled={isDeleting} className="w-full shrink-0 sm:w-auto">
+                {isDeleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                Delete account
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                <AlertDialogTitle>Delete your account?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This action cannot be undone. This will permanently delete your account and remove all your data from
-                  our servers, including: Your profile information, reviews, collections, and blog posts.
+                  This permanently deletes your account together with your profile, reviews, collections and blog posts.
+                  You cannot undo this.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleDeleteAccount}
-                  disabled={isDeleting}
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
-                  {isDeleting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                  Delete My Account
+                <AlertDialogAction onClick={handleDeleteAccount} disabled={isDeleting} variant="destructive">
+                  {isDeleting && <Loader2 className="animate-spin" />}
+                  Delete account
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

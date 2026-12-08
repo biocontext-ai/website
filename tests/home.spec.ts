@@ -17,7 +17,7 @@ test.describe("Home Page", () => {
     await expect(page.locator("text=Model Context Protocol servers")).toBeVisible()
 
     // Check main CTA buttons
-    await expect(page.locator("text=Explore Registry")).toBeVisible()
+    await expect(page.locator("text=Browse the registry")).toBeVisible()
     await expect(page.locator("text=View on GitHub")).toBeVisible()
 
     // Verify no console errors (common rendering issues)
@@ -48,7 +48,7 @@ test.describe("Home Page", () => {
     await expect(page.locator("h1")).toHaveText("BioContextAI")
 
     // Check that buttons stack properly on mobile
-    const ctaSection = page.locator("text=Explore Registry").locator("..")
+    const ctaSection = page.locator("text=Browse the registry").locator("..")
     await expect(ctaSection).toBeVisible()
   })
 
@@ -56,7 +56,7 @@ test.describe("Home Page", () => {
     await page.goto("/")
 
     // Test registry link
-    await page.click("text=Explore Registry")
+    await page.click("text=Browse the registry")
     await expect(page).toHaveURL("/registry")
     await page.goBack()
 

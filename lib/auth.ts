@@ -1,8 +1,10 @@
 import { auth } from "@/auth"
+import { ApiException } from "@/lib/error-handling"
 import { prisma } from "@/lib/prisma"
 import { logSecurityEventFromRequest, SecurityEventType } from "@/lib/security-events"
-import { UserRole, UserStatus } from "@prisma/client"
+import { Prisma, UserRole, UserStatus } from "@prisma/client"
 import { NextRequest, NextResponse } from "next/server"
+import "server-only"
 
 export interface AuthenticatedUser {
   id: string
@@ -12,40 +14,55 @@ export interface AuthenticatedUser {
   isAdmin?: boolean
 }
 
-export async function isUserAdmin(userId: string): Promise<boolean> {
+export interface UserAccessState {
+  active: boolean
+  isAdmin: boolean
+}
+
+export async function getUserAccessState(userId: string): Promise<UserAccessState> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { role: true },
+    select: { role: true, status: true },
   })
-  return user?.role === UserRole.ADMIN
+  return {
+    active: !!user && user.status !== UserStatus.BLOCKED,
+    isAdmin: user?.role === UserRole.ADMIN,
+  }
+}
+
+export async function isUserAdmin(userId: string): Promise<boolean> {
+  const { active, isAdmin } = await getUserAccessState(userId)
+  return active && isAdmin
 }
 
 export async function requireAuth(request: NextRequest): Promise<AuthenticatedUser> {
   const session = await auth()
+  const userId = session?.user?.id
+  const access = userId ? await getUserAccessState(userId) : null
 
-  if (!session?.user?.id) {
-    // Log authentication failure
+  if (!session?.user || !userId || !access?.active) {
     await logSecurityEventFromRequest(request, SecurityEventType.AUTH_FAILURE, {
+      userId,
       action: "access",
       success: false,
+      metadata: userId ? { reason: "inactive_user" } : undefined,
     })
-    throw new Error("Authentication required")
+    throw new ApiException(401, { message: "Authentication required" })
   }
 
   return {
-    id: session.user.id,
+    id: userId,
     name: session.user.name,
     email: session.user.email,
     image: session.user.image,
+    isAdmin: access.isAdmin,
   }
 }
 
 export async function requireAdmin(request: NextRequest): Promise<AuthenticatedUser> {
   const user = await requireAuth(request)
-  const adminStatus = await isUserAdmin(user.id)
 
-  if (!adminStatus) {
-    // Log authorization failure
+  if (!user.isAdmin) {
     await logSecurityEventFromRequest(request, SecurityEventType.AUTHZ_FAILURE, {
       userId: user.id,
       action: "admin_access",
@@ -55,13 +72,10 @@ export async function requireAdmin(request: NextRequest): Promise<AuthenticatedU
         userRole: "USER",
       },
     })
-    throw new Error("Admin access required")
+    throw new ApiException(403, { message: "Admin access required" })
   }
 
-  return {
-    ...user,
-    isAdmin: true,
-  }
+  return user
 }
 
 export function createAuthHandler<T extends any[]>(
@@ -74,21 +88,17 @@ export function createAuthHandler<T extends any[]>(
 
       return await handler(request, user, ...args)
     } catch (error) {
-      if (error instanceof Error) {
-        if (error.message === "Authentication required") {
-          return NextResponse.json({ error: "Authentication required" }, { status: 401 })
-        }
-        if (error.message === "Admin access required") {
-          return NextResponse.json({ error: "Admin access required" }, { status: 403 })
-        }
+      if (error instanceof ApiException && (error.statusCode === 401 || error.statusCode === 403)) {
+        return NextResponse.json({ error: error.apiError.message }, { status: error.statusCode })
       }
       throw error
     }
   }
 }
 
-// Helper function for optional auth (user might or might not be authenticated)
 export async function getOptionalAuth(request: NextRequest): Promise<AuthenticatedUser | null> {
+  const session = await auth()
+  if (!session?.user?.id) return null
   try {
     return await requireAuth(request)
   } catch {
@@ -96,29 +106,20 @@ export async function getOptionalAuth(request: NextRequest): Promise<Authenticat
   }
 }
 
-// Check if a user can sign in (not blocked)
-export async function canSignIn(email: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { status: true },
-  })
-
-  // If user doesn't exist yet, they can sign in (will be created)
-  if (!user) return true
-
-  // Check if user is not blocked
-  return user.status !== UserStatus.BLOCKED
+export function blockUserOperations(userId: string): Prisma.PrismaPromise<unknown>[] {
+  return [
+    prisma.user.update({
+      where: { id: userId, role: { not: UserRole.ADMIN } },
+      data: { status: UserStatus.BLOCKED },
+    }),
+    prisma.session.deleteMany({ where: { userId } }),
+  ]
 }
 
-// Block a user
 export async function blockUser(userId: string): Promise<void> {
-  await prisma.user.update({
-    where: { id: userId, role: { not: UserRole.ADMIN } },
-    data: { status: UserStatus.BLOCKED },
-  })
+  await prisma.$transaction(blockUserOperations(userId))
 }
 
-// Unblock a user
 export async function unblockUser(userId: string): Promise<void> {
   await prisma.user.update({
     where: { id: userId },
@@ -126,7 +127,6 @@ export async function unblockUser(userId: string): Promise<void> {
   })
 }
 
-// Delete a user and all their data
 export async function deleteUser(userId: string): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -134,7 +134,7 @@ export async function deleteUser(userId: string): Promise<void> {
   })
 
   if (user?.role === UserRole.ADMIN) {
-    throw new Error("Cannot delete admin users")
+    throw new ApiException(403, { message: "Cannot delete admin users" })
   }
 
   await prisma.user.delete({
@@ -147,11 +147,9 @@ export async function deleteUser(userId: string): Promise<void> {
   })
 }
 
-// Get all users with pagination (admin only)
 export async function getAllUsers(page: number = 1, pageSize: number = 10, search?: string) {
   const skip = (page - 1) * pageSize
 
-  // Build where clause for search
   const whereClause = search
     ? {
         OR: [

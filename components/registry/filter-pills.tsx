@@ -1,14 +1,36 @@
 "use client"
 
-import { Badge } from "@/components/ui/badge"
-import { cn } from "@/lib/utils"
-import { Settings, Wifi, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Check, FileCog, Wifi } from "lucide-react"
 
 interface FilterPillsProps {
   hasInstallation: boolean
   isRemote: boolean
   onToggleInstallation: () => void
   onToggleRemote: () => void
+}
+
+interface FilterToggleProps {
+  pressed: boolean
+  onToggle: () => void
+  icon: typeof Wifi
+  children: React.ReactNode
+}
+
+function FilterToggle({ pressed, onToggle, icon: Icon, children }: FilterToggleProps) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-pressed={pressed}
+      onClick={onToggle}
+      className="aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary dark:aria-pressed:bg-primary/15 rounded-full"
+    >
+      {pressed ? <Check aria-hidden /> : <Icon aria-hidden />}
+      {children}
+    </Button>
+  )
 }
 
 export default function FilterPills({
@@ -18,28 +40,13 @@ export default function FilterPills({
   onToggleRemote,
 }: FilterPillsProps) {
   return (
-    <div className="flex flex-wrap gap-2 items-center">
-      <span className="text-sm text-muted-foreground">Filters:</span>
-
-      <Badge
-        variant={hasInstallation ? "default" : "outline"}
-        className={cn("cursor-pointer gap-1.5 transition-all", hasInstallation ? "pr-1.5" : "hover:bg-accent")}
-        onClick={onToggleInstallation}
-      >
-        <Settings className="w-3 h-3" />
-        <span>mcp.json</span>
-        {hasInstallation && <X className="w-3 h-3 ml-0.5 hover:bg-primary-foreground/20 rounded-full" />}
-      </Badge>
-
-      <Badge
-        variant={isRemote ? "default" : "outline"}
-        className={cn("cursor-pointer gap-1.5 transition-all", isRemote ? "pr-1.5" : "hover:bg-accent")}
-        onClick={onToggleRemote}
-      >
-        <Wifi className="w-3 h-3" />
-        <span>Remote</span>
-        {isRemote && <X className="w-3 h-3 ml-0.5 hover:bg-primary-foreground/20 rounded-full" />}
-      </Badge>
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+      <FilterToggle pressed={isRemote} onToggle={onToggleRemote} icon={Wifi}>
+        Remote
+      </FilterToggle>
+      <FilterToggle pressed={hasInstallation} onToggle={onToggleInstallation} icon={FileCog}>
+        Has mcp.json
+      </FilterToggle>
     </div>
   )
 }

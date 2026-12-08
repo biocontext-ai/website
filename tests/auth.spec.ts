@@ -1,4 +1,31 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type APIRequestContext } from "@playwright/test"
+import { Pool } from "pg"
+import { STORAGE_STATE_PATH, TEST_USER } from "./global-setup"
+
+const BLOCKED_USER = { email: "blocked-test@example.com", password: "blocked-password", name: "Blocked Test User" }
+
+async function withDatabase<T>(run: (pool: Pool) => Promise<T>): Promise<T> {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 })
+  try {
+    return await run(pool)
+  } finally {
+    await pool.end()
+  }
+}
+
+async function readUser(email: string): Promise<{ role: string; status: string } | undefined> {
+  return withDatabase(async (pool) => {
+    const result = await pool.query<{ role: string; status: string }>(
+      'SELECT role::text AS role, status::text AS status FROM "User" WHERE email = $1',
+      [email],
+    )
+    return result.rows[0]
+  })
+}
+
+async function postAuth(request: APIRequestContext, path: string, data: Record<string, unknown>) {
+  return request.post(path, { data, headers: { origin: test.info().project.use.baseURL ?? "" } })
+}
 
 test.describe("Authentication Flow", () => {
   test("should handle auth pages correctly", async ({ page }) => {
@@ -63,6 +90,67 @@ test.describe("Authentication Flow", () => {
 
       // Close dropdown
       await page.keyboard.press("Escape")
+    })
+  })
+
+  test.describe("better-auth hardening", () => {
+    test.skip(process.env.NEXT_PUBLIC_TEST_MODE !== "true", "Needs test mode (email and password sign-in)")
+
+    test.describe("signed in", () => {
+      test.use({ storageState: STORAGE_STATE_PATH })
+
+      test("account-changing and token endpoints are disabled", async ({ request }) => {
+        const before = await readUser(TEST_USER.email)
+        expect(before?.role).toBe("USER")
+
+        const updateUser = await postAuth(request, "/auth/update-user", {
+          name: "BioContextAI Team",
+          role: "ADMIN",
+          status: "BLOCKED",
+        })
+        expect(updateUser.status()).toBe(404)
+
+        for (const path of ["/auth/get-access-token", "/auth/refresh-token", "/auth/link-social"]) {
+          const response = await postAuth(request, path, { providerId: "github" })
+          expect(response.status(), path).toBe(404)
+        }
+        for (const path of ["/auth/account-info", "/auth/list-accounts", "/auth/list-sessions"]) {
+          const response = await request.get(path)
+          expect(response.status(), path).toBe(404)
+        }
+
+        const after = await readUser(TEST_USER.email)
+        expect(after).toEqual({ role: "USER", status: "ACTIVE" })
+
+        const session = await request.get("/auth/get-session")
+        expect(session.ok()).toBeTruthy()
+        const body = (await session.json()) as { user?: { name?: string; role?: string } }
+        expect(body.user?.role).toBe("USER")
+        expect(body.user?.name).toBe(TEST_USER.name)
+      })
+
+      test("session endpoint does not expose OAuth tokens or status", async ({ request }) => {
+        const session = await request.get("/auth/get-session?disableCookieCache=true")
+        const text = await session.text()
+        expect(text).toContain(TEST_USER.email)
+        expect(text).not.toMatch(/accessToken|refreshToken|idToken|"status"/)
+      })
+    })
+
+    test("blocked users cannot sign in", async ({ request }) => {
+      const signUp = await postAuth(request, "/auth/sign-up/email", BLOCKED_USER)
+      expect([200, 403, 422]).toContain(signUp.status())
+
+      await withDatabase((pool) =>
+        pool.query("UPDATE \"User\" SET status = 'BLOCKED' WHERE email = $1", [BLOCKED_USER.email]),
+      )
+
+      const signIn = await postAuth(request, "/auth/sign-in/email", {
+        email: BLOCKED_USER.email,
+        password: BLOCKED_USER.password,
+      })
+      expect(signIn.status()).toBe(403)
+      expect(((await signIn.json()) as { code?: string }).code).toBe("USER_BLOCKED")
     })
   })
 })
