@@ -42,7 +42,6 @@ export interface ChatSettings {
 export interface ChatActions {
   addMcpServer: (server: McpServer) => void
   removeMcpServer: (url: string) => void
-  resetMcpServersToDefault: () => void
 
   setSelectedModel: (modelId: string) => void
   getApiKeyForModel: (modelId: string) => string | null
@@ -63,9 +62,18 @@ export interface ChatActions {
 
 export type ChatStore = ChatSettings & ChatActions
 
-export const DEFAULT_MCP_SERVERS: McpServer[] = [
-  { name: "BioContextAI Knowledgebase MCP", url: "https://biocontext-kb.fastmcp.app/mcp" },
-]
+export const DEFAULT_MCP_SERVERS: McpServer[] = []
+
+const RETIRED_MCP_HOSTS = ["fastmcp.app", "mcp.biocontext.ai"]
+
+const isRetiredMcpServer = (server: McpServer): boolean => {
+  try {
+    const { hostname } = new URL(server.url)
+    return RETIRED_MCP_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`))
+  } catch {
+    return false
+  }
+}
 
 export const NEW_CONVERSATION_TITLE = "New conversation"
 
@@ -141,7 +149,7 @@ interface PersistedChatState {
 }
 
 const BYOK_STORE_VERSION = 10
-const STORE_VERSION = 11
+const STORE_VERSION = 12
 
 const LEGACY_DEFAULT_TITLE_PATTERN = /^[A-Z][a-z]+ \d{1,2}, \d{4}\b/
 
@@ -188,10 +196,10 @@ const migrateChatState = (persistedState: unknown, version: number): ChatSetting
     storedModel !== undefined && (version >= BYOK_STORE_VERSION || apiKeys[storedModel.provider] !== null)
 
   return {
-    mcpServers: (state.mcpServers ?? DEFAULT_MCP_SERVERS).slice(0, MAX_MCP_SERVERS).map((server) => ({
-      name: server.name,
-      url: server.url === "https://mcp.biocontext.ai/mcp" ? "https://biocontext-kb.fastmcp.app/mcp" : server.url,
-    })),
+    mcpServers: (state.mcpServers ?? DEFAULT_MCP_SERVERS)
+      .filter((server) => !isRetiredMcpServer(server))
+      .slice(0, MAX_MCP_SERVERS)
+      .map((server) => ({ name: server.name, url: server.url })),
     selectedModel: keepStoredModel ? storedModel.id : getPreferredModelId(providersWithKeys),
     apiKeys,
     conversations,
@@ -218,8 +226,6 @@ export const useChatStore = create<ChatStore>()(
         ),
 
       removeMcpServer: (url) => set((state) => ({ mcpServers: state.mcpServers.filter((s) => s.url !== url) })),
-
-      resetMcpServersToDefault: () => set(() => ({ mcpServers: DEFAULT_MCP_SERVERS })),
 
       setSelectedModel: (modelId) => set(() => ({ selectedModel: resolveStoredModelId(modelId) })),
 

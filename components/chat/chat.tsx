@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/button"
 import { useSession } from "@/lib/auth-client"
 import { type ChatModelProvider, DEFAULT_CHAT_MODEL, getChatModel, PROVIDER_LABELS } from "@/lib/chat-models"
 import { type ChatUIMessage, MAX_PROMPT_LENGTH, type McpServerStatus, parseChatError } from "@/lib/chat-schema"
-import { DEFAULT_MCP_SERVERS, NEW_CONVERSATION_TITLE, useChatStore } from "@/stores/chat"
+import { NEW_CONVERSATION_TITLE, useChatStore } from "@/stores/chat"
 import { CHAT_STORAGE_ERROR_EVENT } from "@/stores/chat-storage"
 import { useChat } from "@ai-sdk/react"
 import { type ChatTransport, DefaultChatTransport } from "ai"
@@ -232,7 +232,7 @@ export default function Chat({ name, transport: transportOverride }: ChatProps) 
   const parsedError = parseChatError(error)
   const lastAssistant = messages.findLast((message) => message.role === "assistant")
   const usedTokens = lastAssistant?.metadata?.contextTokens ?? 0
-  const usesKnowledgebase = mcpServers.some((server) => server.url === DEFAULT_MCP_SERVERS[0].url)
+  const hasMcpServers = mcpServers.length > 0
   const userName = name ?? "You"
   const lastMessageId = messages.at(-1)?.id
 
@@ -299,7 +299,7 @@ export default function Chat({ name, transport: transportOverride }: ChatProps) 
             <div className="flex min-h-full flex-col justify-center py-6">
               <ChatEmptyState
                 onSelectPrompt={send}
-                usesKnowledgebase={usesKnowledgebase}
+                hasMcpServers={hasMcpServers}
                 missingKeyProvider={hasProviderKey ? null : chatModel.provider}
                 onAddApiKey={requestProviderKey}
               />

@@ -59,6 +59,15 @@ test.describe("Chat UI with scripted conversations", () => {
     await expect(page.getByText("Your conversations stay in this browser")).toBeVisible()
   })
 
+  test("starts without MCP servers and explains how to add one", async ({ page }) => {
+    await openDemo(page, "tools")
+
+    await expect(page.getByTestId("no-mcp-servers-hint")).toContainText("the assistant needs an MCP server")
+    await page.getByRole("button", { name: /^MCP servers: 0 enabled/ }).click()
+    const dialog = page.getByRole("dialog", { name: "MCP servers" })
+    await expect(dialog).toContainText("No servers enabled yet")
+  })
+
   test("example prompt runs tools, shows reasoning, tool states and the answer", async ({ page }) => {
     await openDemo(page, "tools")
 
@@ -199,6 +208,7 @@ test.describe("Chat storage migration", () => {
     await openDemo(page, "tools")
 
     await expect(page.getByRole("button", { name: "Model: Claude Fable 5.2. Change model" })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^MCP servers: 0 enabled/ })).toBeVisible()
     const history = page.getByRole("navigation", { name: "Conversations" })
     const legacyConversation = history.getByRole("button", {
       name: "Which Reactome pathways involve BRCA1?",
@@ -207,6 +217,39 @@ test.describe("Chat storage migration", () => {
     await expect(legacyConversation).toBeVisible()
     await legacyConversation.click()
     await expect(page.locator('[data-role="user"]')).toContainText("Which Reactome pathways involve BRCA1?")
+  })
+})
+
+test.describe("Chat storage migration of retired MCP servers", () => {
+  test("drops the former hosted Knowledgebase servers and keeps the others", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "biocontext-chat-demo-store",
+        JSON.stringify({
+          version: 11,
+          state: {
+            mcpServers: [
+              { name: "BioContextAI Knowledgebase MCP", url: "https://biocontext-kb.fastmcp.app/mcp" },
+              { name: "Legacy Knowledgebase", url: "https://mcp.biocontext.ai/mcp" },
+              { name: "Cellosaurus", url: "https://unofficial-cellosaurus-mcp.fastmcp.app/mcp" },
+              { name: "Example server", url: "https://example.org/mcp" },
+            ],
+            selectedModel: "claude-opus-5-5",
+            apiKeys: { google: null, openai: null, anthropic: "sk-ant-placeholder", groq: null },
+            ownerId: "legacy-owner",
+            currentConversationId: null,
+            conversations: [],
+          },
+        }),
+      )
+    })
+    await openDemo(page, "tools")
+
+    await page.getByRole("button", { name: /^MCP servers: 1 enabled/ }).click()
+    const dialog = page.getByRole("dialog", { name: "MCP servers" })
+    await expect(dialog.getByText("Example server")).toBeVisible()
+    await expect(dialog).not.toContainText("fastmcp.app")
+    await expect(dialog).not.toContainText("mcp.biocontext.ai")
   })
 })
 

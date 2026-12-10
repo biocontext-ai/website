@@ -9,7 +9,7 @@ import { Suspense } from "react"
 export const metadata: Metadata = {
   title: "Chat",
   description:
-    "Try BioContextAI's proof-of-concept chatbot with integrated biomedical MCP servers. Access protein interactions, gene data, antibody information, and more through natural conversation.",
+    "Try BioContextAI's proof-of-concept chatbot with biomedical MCP servers from the registry. Ask about protein interactions, gene data, antibody information and more in plain language.",
   keywords: [
     "BioContextAI chat",
     "biomedical chatbot",

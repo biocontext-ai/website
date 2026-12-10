@@ -11,7 +11,7 @@ import { Collapsible } from "radix-ui"
 
 interface ChatEmptyStateProps {
   onSelectPrompt: (prompt: string) => void
-  usesKnowledgebase: boolean
+  hasMcpServers: boolean
   missingKeyProvider: ChatModelProvider | null
   onAddApiKey: () => void
 }
@@ -22,7 +22,7 @@ const PROVIDER_NAMES = `${PROVIDER_ORDER.slice(0, -1)
 
 export default function ChatEmptyState({
   onSelectPrompt,
-  usesKnowledgebase,
+  hasMcpServers,
   missingKeyProvider,
   onAddApiKey,
 }: ChatEmptyStateProps) {
@@ -73,9 +73,10 @@ export default function ChatEmptyState({
             </Suggestion>
           ))}
         </Suggestions>
-        {!usesKnowledgebase && (
-          <p className="text-muted-foreground mt-3 text-center text-xs">
-            These examples work best with the BioContextAI Knowledgebase server, which is currently not enabled.
+        {!hasMcpServers && (
+          <p data-testid="no-mcp-servers-hint" className="text-muted-foreground mt-3 text-center text-xs text-balance">
+            To look these up in the databases, the assistant needs an MCP server. Use the servers button below the
+            message box to add one from the registry.
           </p>
         )}
       </section>

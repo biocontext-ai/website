@@ -102,7 +102,6 @@ export default function McpServersPicker({ statuses }: { statuses: Record<string
   const mcpServers = useChatStore((state) => state.mcpServers)
   const addMcpServer = useChatStore((state) => state.addMcpServer)
   const removeMcpServer = useChatStore((state) => state.removeMcpServer)
-  const resetMcpServersToDefault = useChatStore((state) => state.resetMcpServersToDefault)
   const { servers: registryServers, state: registryState, retry } = useRegistryServers(open)
 
   const registryByUrl = new Map(registryServers.map((server) => [server.url, server]))
@@ -155,25 +154,13 @@ export default function McpServersPicker({ statuses }: { statuses: Record<string
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
           <section aria-labelledby="active-servers-heading" className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <h3 id="active-servers-heading" className="text-sm font-medium">
-                Enabled ({mcpServers.length} of {MAX_MCP_SERVERS})
-              </h3>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => {
-                  resetMcpServersToDefault()
-                  toast.success("Reset to the default server")
-                }}
-              >
-                Reset to default
-              </Button>
-            </div>
+            <h3 id="active-servers-heading" className="text-sm font-medium">
+              Enabled ({mcpServers.length} of {MAX_MCP_SERVERS})
+            </h3>
             {mcpServers.length === 0 ? (
               <p className="text-muted-foreground text-sm">
-                No servers enabled. The assistant will answer from its own knowledge only.
+                No servers enabled yet, so the assistant answers from its own knowledge only. Add a server from the
+                registry below to let it look things up in databases.
               </p>
             ) : (
               <ul className="space-y-2">

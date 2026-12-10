@@ -60,8 +60,8 @@ The following terms are used throughout the BioContextAI documentation:
 
 - **BioContextAI**: The community project that provides a registry of biomedical MCP servers and a core set of biomedical resources.
 - **BioContextAI Registry**: The directory of biomedical MCP servers that can be used with any MCP-compatible client: [https://biocontext.ai/registry](/registry)
-- **BioContextAI Knowledgebase MCP**: A proof-of-concept MCP server that provides a basic set of biomedical resources and tools. It is available at: [https://biocontext.ai/mcp](/mcp)
-- **BioContextAI Chat**: A proof-of-concept chatbot that allows users to interact with the BioContextAI Knowledgebase MCP and its resources. It is available at: [https://biocontext.ai/chat](/chat)
+- **BioContextAI Knowledgebase MCP**: A proof-of-concept MCP server that provides a basic set of biomedical resources and tools. You run it on your own computer: [Knowledgebase MCP documentation](/docs/knowledgebase)
+- **BioContextAI Chat**: A proof-of-concept chatbot in which you can try MCP servers from the registry that have a public web address. It is available at: [https://biocontext.ai/chat](/chat)
 
 ## Getting Started
 
@@ -84,26 +84,24 @@ The BioContextAI Knowledgebase MCP is a proof-of-concept MCP server that provide
 
 #### BioContextAI Chat
 
-To try MCP servers without installing anything, use [BioContextAI Chat](/chat). By default it connects to the BioContextAI Knowledgebase MCP. You need to sign in and add your own API key from Google, Anthropic, OpenAI or Groq.
+If you want to try MCP servers without installing anything, use [BioContextAI Chat](/chat). You need to sign in and add your own API key from Google, Anthropic, OpenAI or Groq. The chat starts without any MCP server. You add the servers you want from the registry, as the [chat guide](/docs/knowledgebase/chatbot#biocontextai-chat) explains. The chat can only use servers that have a public web address, so it cannot use the Knowledgebase MCP.
 
 #### Other MCP-compatible clients
 
-If you prefer to use your own MCP-compatible client, you can connect to the BioContextAI Knowledgebase MCP using the following URL:
+The BioContextAI Knowledgebase MCP runs on your own computer. Your MCP client starts it with this command:
 
 ```
-https://biocontext-kb.fastmcp.app/mcp
+uvx biocontext_kb
 ```
-
-The remote BioContextAI Knowledgebase MCP is available at through the streamable HTTP transport (usage limits apply).
 
 You will need:
 
-- An MCP-compatible client (Claude, Claude Code, Codex, VS Code, Grok Build, Antigravity, etc.)
-- Basic knowledge of your client's MCP configuration
-- No API key is required for the hosted BioContextAI Knowledgebase MCP
+- An MCP-compatible client that can start local servers (Claude Desktop, Claude Code, Codex, VS Code, Grok Build, Antigravity, etc.)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), which provides the `uvx` command
+- No API key
 
 Follow these steps to get started:
 
-1. Configure your MCP client to connect to the BioContextAI Knowledgebase MCP
+1. Add the Knowledgebase MCP to your client as described in the guides for [code assistants](/docs/knowledgebase/ide) and [chat apps](/docs/knowledgebase/chatbot)
 2. Ask your AI assistant biomedical questions or tasks
 3. The assistant will use BioContext's tools to retrieve accurate information

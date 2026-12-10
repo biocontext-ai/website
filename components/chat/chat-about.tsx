@@ -5,16 +5,17 @@ export default function ChatAbout() {
   return (
     <div className="text-muted-foreground space-y-3 text-sm leading-6">
       <p>
-        BioContextAI Chat answers biomedical research questions with tools from MCP servers. By default it uses the
-        BioContextAI Knowledgebase, whose{" "}
-        <Link href="/registry/biocontext-ai/knowledgebase-mcp?tab=tools" className="text-primary hover:underline">
-          tools are listed in the registry
-        </Link>
-        . You can add more servers from the{" "}
+        BioContextAI Chat answers biomedical research questions with tools from MCP servers. You can add servers from
+        the{" "}
         <Link href="/registry" className="text-primary hover:underline">
           Registry
+        </Link>{" "}
+        with the servers button below the message box. The chat can only use servers that have a public web address.
+        Servers that run on your own computer, such as the{" "}
+        <Link href="/docs/knowledgebase/chatbot" className="text-primary hover:underline">
+          BioContextAI Knowledgebase MCP
         </Link>
-        .
+        , work in desktop apps like Claude Desktop instead.
       </p>
       <ul className="list-disc space-y-2 pl-5">
         <li>

@@ -254,8 +254,8 @@ export default function HomePage() {
               <p className="text-sm leading-relaxed">
                 <span className="font-semibold">Not sure where to start?</span>{" "}
                 <span className="text-muted-foreground">
-                  The BioContextAI Knowledgebase MCP is our own server, and BioContextAI Chat already uses it. It
-                  connects to these resources:
+                  Try the BioContextAI Knowledgebase MCP, our own server. It runs on your computer with a single command
+                  and connects your assistant to these resources:
                 </span>
               </p>
               <ul className="flex flex-wrap gap-2" aria-label="Resources in the BioContextAI Knowledgebase MCP">
@@ -373,7 +373,7 @@ function ChatPreview() {
             <span className="text-sm font-semibold">BioContextAI Chat</span>
           </div>
           <span className="text-muted-foreground bg-muted rounded-full px-2 py-0.5 text-[11px] font-medium">
-            Knowledgebase MCP
+            2 servers
           </span>
         </div>
 

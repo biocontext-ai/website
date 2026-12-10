@@ -3,7 +3,7 @@ export function buildLlmsTxt(baseUrl: string): string {
 
   return `# BioContextAI
 
-> BioContextAI is a community-run, open-source registry of Model Context Protocol (MCP) servers for biomedical research. It lists servers that give AI assistants access to biomedical databases and tools, and explains how to install each one. It also runs a free proof-of-concept MCP server (the BioContextAI Knowledgebase MCP) and a chat interface for trying servers out.
+> BioContextAI is a community-run, open-source registry of Model Context Protocol (MCP) servers for biomedical research. It lists servers that give AI assistants access to biomedical databases and tools, and explains how to install each one. It also maintains a free proof-of-concept MCP server that runs on the user's own computer (the BioContextAI Knowledgebase MCP), and a chat interface for trying registry servers out.
 
 BioContextAI is not a model or an agent. If you are an agent looking for a biomedical tool, search the registry, read the entry of the server you need and follow its installation instructions. Every server in the registry is open source and free for academic research.
 
@@ -33,7 +33,6 @@ A v0.1 list response looks like this (shortened):
         "version": "0.0.0-bc.3f9a1c2b7d4e",
         "repository": { "url": "https://github.com/biocontext-ai/knowledgebase-mcp", "source": "github" },
         "packages": [{ "registryType": "pypi", "identifier": "biocontext_kb", "runtimeHint": "uvx", "transport": { "type": "stdio" } }],
-        "remotes": [{ "type": "streamable-http", "url": "https://biocontext-kb.fastmcp.app/mcp" }],
         "_meta": { "ai.biocontext/registry": { "verified": false, "identifier": "biocontext-ai/knowledgebase-mcp", "pageUrl": "${baseUrl}/registry/biocontext-ai/knowledgebase-mcp", "description": "Full description", "keywords": [] } }
       },
       "_meta": { "ai.biocontext/registry": { "status": "active", "isLatest": true, "toolCount": 0, "githubStars": 0 } }
@@ -60,10 +59,10 @@ When \`verified\` is false, BioContextAI made up the name from the repository an
 
 ## BioContextAI Knowledgebase MCP
 
-- [Knowledgebase MCP overview](${baseUrl}/docs/knowledgebase): a free MCP server with tools for STRING, Reactome, UniProt, the Human Protein Atlas, Open Targets, Europe PMC and more. The remote endpoint is \`https://biocontext-kb.fastmcp.app/mcp\` (streamable HTTP).
+- [Knowledgebase MCP overview](${baseUrl}/docs/knowledgebase): a free MCP server with tools for STRING, Reactome, UniProt, the Human Protein Atlas, Open Targets, Europe PMC and more. It runs locally: the client starts it with \`uvx biocontext_kb\` (stdio transport). There is no hosted endpoint.
 - [Use it in a code assistant](${baseUrl}/docs/knowledgebase/ide): configuration for VS Code, Grok Build, Claude Code, Codex, Antigravity, Devin Desktop and Zed.
-- [Use it in a chatbot](${baseUrl}/docs/knowledgebase/chatbot): configuration for Claude, the ChatGPT desktop app, LM Studio and other chat clients.
-- [Source code](https://github.com/biocontext-ai/knowledgebase-mcp): run your own instance for heavy use.
+- [Use it in a chatbot](${baseUrl}/docs/knowledgebase/chatbot): configuration for Claude Desktop, the ChatGPT desktop app, LM Studio and other chat apps that can start local servers.
+- [Source code](https://github.com/biocontext-ai/knowledgebase-mcp): the Python package \`biocontext_kb\` and its list of tools.
 
 ## Documentation
 
@@ -75,7 +74,7 @@ When \`verified\` is false, BioContextAI made up the name from the repository an
 
 ## Chat
 
-- [BioContextAI Chat](${baseUrl}/chat): a proof-of-concept chat for trying registry servers with a language model. It needs a BioContextAI account and the user's own API key from Google, Anthropic, OpenAI or Groq. Conversations and keys stay in the browser.
+- [BioContextAI Chat](${baseUrl}/chat): a proof-of-concept chat in which a language model uses registry servers that have a public URL. It starts without any server, so the user adds servers from the registry. It needs a BioContextAI account and the user's own API key from Google, Anthropic, OpenAI or Groq. Conversations and keys stay in the browser.
 
 ## Contribute a server
 
