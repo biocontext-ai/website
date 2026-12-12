@@ -19,3 +19,5 @@ CREATED_PATHS.md
 *.log
 *.tsbuildinfo
 .DS_Store
+.private
+cache

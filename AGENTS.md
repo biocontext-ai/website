@@ -144,13 +144,13 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
   - `npm run db:up` starts it and `npm run db:down` stops it (the data volume survives).
   - `npm run db:seed` replaces the local database with a read-only copy of production. It reads `REMOTE_DATABASE_URL` from the gitignored `.env.remote` and scrubs OAuth tokens, sessions, verification tokens and user emails.
   - `npm run db:migrate` applies pending migrations, but only to the local container.
-- **Production**: changed only through `npx prisma migrate deploy`, which a maintainer runs by hand after taking a backup and rehearsing the same migrations on a fresh `db:seed` copy. Agents never connect to production and never read `.env.remote`.
+- **Production**: changed only through `prisma migrate deploy`, which `npm start` runs on every deploy before the server starts. Every migration must therefore be rehearsed on a fresh `db:seed` copy before it is merged. Agents never connect to production and never read `.env.remote`.
 
 ##### Workflow
 
 1. Change `prisma/schema.prisma`, then create the migration without applying it: `npx prisma migrate dev --create-only --name description` (uses the local shadow database).
 2. Review the generated SQL, apply it locally with `npm run db:migrate`, and run the app and tests against the local copy.
-3. Ask a maintainer to back up production and run `npx prisma migrate deploy` with the production `DATABASE_URL`.
+3. Merge only after the rehearsal passed. The next deploy applies the migration through `npm start`.
 
 ```bash
 npx prisma migrate status   # must report localhost:5435 before any database command
@@ -165,7 +165,7 @@ npm run db:migrate
 ##### Important
 - ALWAYS create migrations with `--create-only`
 - NEVER run `migrate dev`, `migrate reset` or `db push` against anything but the local container
-- Production only ever receives `migrate deploy`, after a backup and a rehearsal on the local copy
+- Production only ever receives `migrate deploy` (through `npm start`), so every migration must run inside `BEGIN`/`COMMIT` and keep the previous release working on the new schema
 - Write migrations so the previous release still runs against the new schema (add first, remove in a later release)
 
 #### Schema Patterns
@@ -274,7 +274,7 @@ npm run start        # Start production server
 ```
 
 ### Deployment
-- The site runs as a Docker image (`Dockerfile`, Next.js `output: "standalone"`) behind a reverse proxy, with the public domain proxied through Cloudflare. It does not depend on any hosting platform's runtime features.
+- The site runs as a Docker image (`Dockerfile`, `npm start`, which migrates and then runs `next start`) behind a reverse proxy, with the public domain proxied through Cloudflare. It does not depend on any hosting platform's runtime features.
 - `lib/client-ip.ts` takes the connecting address from the rightmost `X-Forwarded-For` entry, which the reverse proxy always appends, and uses `X-Real-IP` only when no `X-Forwarded-For` header is present. It trusts `CF-Connecting-IP` only when the connecting address is in Cloudflare's published ranges; `TRUST_PROXY_MODE` (`cloudflare` default, `proxy`, `none`) changes this. Per-IP rate limits key IPv6 clients on their /64 prefix. Never read client IPs from headers directly.
 - `next build` must not need the production database: keep database reads in request-time `"use cache"` functions or behind `connection()`/`Suspense`, so prerendering never queries it.
 - Scheduled jobs are plain HTTP calls from an external scheduler with `Authorization: Bearer $CRON_SECRET`. Every cron route calls `verifyCronRequest` from `lib/cron.ts`; the endpoints are listed in `README.md`.

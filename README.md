@@ -92,7 +92,7 @@ npm test             # Playwright end-to-end tests against that build
 
 ## Deployment
 
-The site runs as a Docker container behind a reverse proxy, and the public domain is proxied through Cloudflare. The image uses the Next.js standalone output and runs as an unprivileged user.
+The site runs as a Docker container behind a reverse proxy, and the public domain is proxied through Cloudflare. The image runs `npm start` as an unprivileged user. `npm start` first applies pending database migrations and then starts the server, so any platform that builds the app and runs `npm start` gets the same behaviour.
 
 ```bash
 docker build --build-arg NEXT_PUBLIC_BASE_URL=https://biocontext.ai -t biocontext-website .
@@ -140,9 +140,13 @@ The Cloudflare ranges are embedded in `lib/client-ip.ts`. Cloudflare rarely chan
 
 ### Database migrations in production
 
-Migrations are never applied automatically when the container starts. A maintainer first takes a backup of the production database and rehearses the migration on a fresh local copy (`npm run db:seed`, then `npm run db:migrate`). After that, the maintainer runs `npx prisma migrate deploy` from a checkout of the release with the production `DATABASE_URL`.
+Every deploy brings the database up to date by itself, because `npm start` runs `prisma migrate deploy` before it starts the server. Prisma holds a Postgres lock while it migrates, so two containers that start at the same time never apply a migration twice.
 
-Upgrading a deployment from an Auth.js release needs extra checks before `migrate deploy`. They are listed in the message of the commit that replaced Auth.js with Better Auth.
+Each migration runs in a transaction. If one fails, the database stays exactly as it was before that migration and the server does not start. Prisma then marks the migration as failed and refuses to continue until you have fixed the cause and run `npx prisma migrate resolve --rolled-back <migration name>` with the production `DATABASE_URL`. The next deploy applies it again.
+
+The old container keeps serving while the new one migrates, so write migrations that the previous release can still run on. Before you merge a migration, rehearse it on a fresh local copy (`npm run db:seed`, then `npm run db:migrate`).
+
+The release that replaced Auth.js with Better Auth breaks this rule once: sign-in on the old container fails for the short time between the migration and the new server being ready. That release also copies the user, account and session tables into the schema `pre_better_auth_backup` before it changes them. Once sign-in works for existing GitHub and LinkedIn accounts, remove the copy with `DROP SCHEMA "pre_better_auth_backup" CASCADE;`.
 
 ### Database connection pool
 

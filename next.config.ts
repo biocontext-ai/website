@@ -63,7 +63,6 @@ const securityHeaders = [
 ]
 
 const nextConfig: NextConfig = {
-  output: "standalone",
   cacheComponents: true,
   agentRules: false,
   partialPrefetching: false,
