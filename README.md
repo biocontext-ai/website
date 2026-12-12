@@ -110,7 +110,7 @@ The production site runs on [Dokku](https://dokku.com). Every push to the `prod`
 - `healthchecks`: Dokku sends traffic to a new container only after `/api/health` answers, so a release that cannot reach the database never goes live.
 - `cron`: the scheduled jobs listed below. Dokku runs each one in a short-lived container that has the app's environment variables.
 
-The workflow needs a GitHub environment named `production` with three secrets:
+The workflow only runs when the repository variable `DOKKU_DEPLOY` is `true`, so pushes to `prod` start no Dokku deploy while the site is still hosted elsewhere. It also needs a GitHub environment named `production` with three secrets:
 
 | Secret | Content |
 | --- | --- |
