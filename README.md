@@ -110,7 +110,7 @@ The production site runs on [Dokku](https://dokku.com). Every push to the `prod`
 - `healthchecks`: Dokku sends traffic to a new container only after `/api/health` answers, so a release that cannot reach the database never goes live.
 - `cron`: the scheduled jobs listed below. Dokku runs each one in a short-lived container that has the app's environment variables.
 
-The workflow only runs when the repository variable `DOKKU_DEPLOY` is `true`, so pushes to `prod` start no Dokku deploy while the site is still hosted elsewhere. It also needs a GitHub environment named `production` with three secrets:
+The workflow runs when the repository variable `DOKKU_DEPLOY` is `true`. It also needs a GitHub environment named `production` with three secrets:
 
 | Secret | Content |
 | --- | --- |
@@ -142,11 +142,9 @@ The Cloudflare ranges are embedded in `lib/client-ip.ts`. Cloudflare rarely chan
 
 Every deploy brings the database up to date by itself, because `npm start` runs `prisma migrate deploy` before it starts the server. Prisma holds a Postgres lock while it migrates, so two containers that start at the same time never apply a migration twice.
 
-Each migration runs in a transaction. If one fails, the database stays exactly as it was before that migration and the server does not start. Prisma then marks the migration as failed and refuses to continue until you have fixed the cause and run `npx prisma migrate resolve --rolled-back <migration name>` with the production `DATABASE_URL`. The next deploy applies it again.
+Each migration runs in a transaction. If one fails, the database stays exactly as it was before that migration and the server does not start. Prisma then marks the migration as failed. After fixing the cause, run `npx prisma migrate resolve --rolled-back <migration name>` and deploy again.
 
 The old container keeps serving while the new one migrates, so write migrations that the previous release can still run on. Before you merge a migration, rehearse it on a fresh local copy (`npm run db:seed`, then `npm run db:migrate`).
-
-The release that replaced Auth.js with Better Auth breaks this rule once: sign-in on the old container fails for the short time between the migration and the new server being ready. That release also copies the user, account and session tables into the schema `pre_better_auth_backup` before it changes them. Once sign-in works for existing GitHub and LinkedIn accounts, remove the copy with `DROP SCHEMA "pre_better_auth_backup" CASCADE;`.
 
 ### Database connection pool
 
