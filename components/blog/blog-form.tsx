@@ -10,13 +10,13 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { useToast } from "@/hooks/use-toast"
 import { hasBlogPostProperty, hasErrorProperty } from "@/types/api"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { FileText, PlusCircle, Save, X } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
+import { toast } from "sonner"
 import { z } from "zod"
 
 const blogFormSchema = z.object({
@@ -41,7 +41,6 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
   const [keywordInput, setKeywordInput] = useState("")
   const [activeTab, setActiveTab] = useState("content")
   const router = useRouter()
-  const { toast } = useToast()
 
   const form = useForm<BlogFormValues>({
     resolver: zodResolver(blogFormSchema),
@@ -56,9 +55,10 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
     },
   })
 
-  const watchedKeywords = form.watch("keywords")
-  const watchedContent = form.watch("content")
-  const watchedPublished = form.watch("published")
+  const [watchedKeywords, watchedContent, watchedPublished] = useWatch({
+    control: form.control,
+    name: ["keywords", "content", "published"],
+  })
 
   async function onSubmit(values: BlogFormValues) {
     setIsSubmitting(true)
@@ -84,14 +84,8 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
 
       const data = await response.json()
 
-      toast({
-        title: isEditing ? "Blog post updated!" : "Blog post created!",
-        description: isEditing
-          ? "Your blog post has been updated successfully."
-          : "Your blog post has been created successfully.",
-      })
+      toast.success(isEditing ? "Blog post updated" : "Blog post created")
 
-      // Redirect to the blog post or blog list
       if (hasBlogPostProperty(data) && data.blogPost?.slug) {
         router.push(`/blog/${data.blogPost.slug}`)
       } else {
@@ -100,14 +94,7 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
       router.refresh()
     } catch (error) {
       console.error(`Error ${isEditing ? "updating" : "creating"} blog post:`, error)
-      toast({
-        title: "Error",
-        description:
-          error instanceof Error
-            ? error.message
-            : `Failed to ${isEditing ? "update" : "create"} blog post. Please try again.`,
-        variant: "destructive",
-      })
+      toast.error("Could not save the blog post", { description: error instanceof Error ? error.message : undefined })
     } finally {
       setIsSubmitting(false)
     }
@@ -136,7 +123,7 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-6xl">
+    <div className="container mx-auto max-w-6xl px-4 py-8">
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight">{isEditing ? "Edit Blog Post" : "Create New Blog Post"}</h1>
         <p className="text-muted-foreground mt-2">
@@ -146,9 +133,8 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Main Content */}
-            <div className="lg:col-span-2 space-y-6">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -215,9 +201,9 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
                             </FormControl>
                           </TabsContent>
                           <TabsContent value="preview" className="mt-4">
-                            <div className="min-h-[400px] border rounded-md p-4 prose prose-gray max-w-none dark:prose-invert">
+                            <div className="prose prose-gray dark:prose-invert min-h-[400px] max-w-none rounded-md border p-4">
                               {watchedContent ? (
-                                <Markdown>{watchedContent}</Markdown>
+                                <Markdown headingOffset={1}>{watchedContent}</Markdown>
                               ) : (
                                 <p className="text-muted-foreground italic">Start writing to see the preview...</p>
                               )}
@@ -235,9 +221,7 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
               </Card>
             </div>
 
-            {/* Sidebar */}
             <div className="space-y-6">
-              {/* Publish Settings */}
               <Card>
                 <CardHeader>
                   <CardTitle>Publish</CardTitle>
@@ -266,19 +250,18 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
                         "Saving..."
                       ) : (
                         <>
-                          <Save className="h-4 w-4 mr-2" />
+                          <Save className="mr-2 h-4 w-4" />
                           {watchedPublished ? "Publish" : "Save Draft"}
                         </>
                       )}
                     </Button>
                   </div>
 
-                  {/* Delete Button for Editing */}
                   {isEditing && initialData?.id && (
-                    <div className="pt-4 border-t">
+                    <div className="border-t pt-4">
                       <div className="space-y-2">
-                        <h4 className="text-sm font-medium text-destructive">Danger Zone</h4>
-                        <p className="text-sm text-muted-foreground">
+                        <h4 className="text-destructive-text text-sm font-medium">Danger Zone</h4>
+                        <p className="text-muted-foreground text-sm">
                           Once you delete a blog post, there is no going back. Please be certain.
                         </p>
                         <DeleteBlogPostButton
@@ -293,7 +276,6 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
                 </CardContent>
               </Card>
 
-              {/* Keywords */}
               <Card>
                 <CardHeader>
                   <CardTitle>Keywords</CardTitle>
@@ -320,7 +302,7 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
                           <button
                             type="button"
                             onClick={() => removeKeyword(keyword)}
-                            className="ml-1 hover:text-destructive"
+                            className="hover:text-destructive-text ml-1"
                           >
                             <X className="h-3 w-3" />
                           </button>
@@ -331,7 +313,6 @@ export default function BlogForm({ initialData, isEditing = false }: BlogFormPro
                 </CardContent>
               </Card>
 
-              {/* SEO Settings */}
               <Card>
                 <CardHeader>
                   <CardTitle>SEO</CardTitle>

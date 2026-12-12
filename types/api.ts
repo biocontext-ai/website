@@ -1,17 +1,5 @@
 // API request and response type definitions
 
-import { UIMessage } from "ai"
-
-export interface ChatRequest {
-  messages: UIMessage[]
-  mcpServers: Array<{
-    name: string
-    url: string
-  }>
-  apiKey?: string
-  selectedModel?: string
-}
-
 export interface CollectionRequest {
   name: string
   description?: string
@@ -129,30 +117,8 @@ export interface StatsResponse {
 }
 
 // Type guard functions
-export function isChatRequest(obj: unknown): obj is ChatRequest {
-  return (
-    typeof obj === "object" &&
-    obj !== null &&
-    "messages" in obj &&
-    "mcpServers" in obj &&
-    Array.isArray((obj as any).messages) &&
-    Array.isArray((obj as any).mcpServers)
-  )
-}
-
 export function isCollectionRequest(obj: unknown): obj is CollectionRequest {
   return typeof obj === "object" && obj !== null && "name" in obj && typeof (obj as any).name === "string"
-}
-
-export function isCollectionItemRequest(obj: unknown): obj is CollectionItemRequest {
-  return (
-    typeof obj === "object" &&
-    obj !== null &&
-    "mcpServerId" in obj &&
-    "collectionIds" in obj &&
-    typeof (obj as any).mcpServerId === "string" &&
-    Array.isArray((obj as any).collectionIds)
-  )
 }
 
 export function isBlockUserRequest(obj: unknown): obj is BlockUserRequest {

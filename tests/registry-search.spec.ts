@@ -11,12 +11,12 @@ test.describe("Registry Search and Pagination", () => {
     await expect(page.getByRole("heading", { name: "MCP Servers" })).toBeVisible()
 
     // Check that server count is displayed
-    await expect(page.getByText(/\d+ servers? found/)).toBeVisible()
+    await expect(page.getByText(/^\d+ servers?$/)).toBeVisible()
   })
 
   test("should search for BioContextAI Knowledgebase MCP server", async ({ page }) => {
     // Get the search input
-    const searchInput = page.getByPlaceholder("Search MCP servers...")
+    const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
 
     // Type search query
     await searchInput.fill("BioContextAI Knowledgebase")
@@ -33,7 +33,7 @@ test.describe("Registry Search and Pagination", () => {
   })
 
   test("should handle case-insensitive search", async ({ page }) => {
-    const searchInput = page.getByPlaceholder("Search MCP servers...")
+    const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
 
     // Search with lowercase
     await searchInput.fill("biocontextai")
@@ -45,7 +45,7 @@ test.describe("Registry Search and Pagination", () => {
   })
 
   test("should clear search and show all servers", async ({ page }) => {
-    const searchInput = page.getByPlaceholder("Search MCP servers...")
+    const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
 
     // First search for something
     await searchInput.fill("BioContextAI")
@@ -53,7 +53,7 @@ test.describe("Registry Search and Pagination", () => {
     await page.waitForLoadState("networkidle")
 
     // Get the filtered count
-    const filteredText = await page.getByText(/\d+ servers? found/).textContent()
+    const filteredText = await page.getByText(/^\d+ servers?$/).textContent()
     const filteredCount = parseInt(filteredText?.match(/(\d+)/)?.[1] || "0")
 
     // Clear the search
@@ -62,7 +62,7 @@ test.describe("Registry Search and Pagination", () => {
     await page.waitForLoadState("networkidle")
 
     // Get the full count
-    const fullText = await page.getByText(/\d+ servers? found/).textContent()
+    const fullText = await page.getByText(/^\d+ servers?$/).textContent()
     const fullCount = parseInt(fullText?.match(/(\d+)/)?.[1] || "0")
 
     // Full count should be greater than or equal to filtered count
@@ -158,6 +158,7 @@ test.describe("Registry Search and Pagination", () => {
       // Click previous page
       const paginationPrev = page.getByRole("link", { name: "Previous" })
       await paginationPrev.click()
+      await page.waitForURL((url) => !url.searchParams.has("page"))
       await page.waitForLoadState("networkidle")
 
       // Should be back to page 1 (no page param in URL)
@@ -177,7 +178,7 @@ test.describe("Registry Search and Pagination", () => {
       await page.waitForLoadState("networkidle")
 
       // Now search for something
-      const searchInput = page.getByPlaceholder("Search MCP servers...")
+      const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
       await searchInput.fill("BioContextAI")
       await page.waitForURL(/search=BioContextAI/)
       await page.waitForLoadState("networkidle")
@@ -213,7 +214,7 @@ test.describe("Registry Search and Pagination", () => {
   })
 
   test("should preserve search and sort when navigating pages", async ({ page }) => {
-    const searchInput = page.getByPlaceholder("Search MCP servers...")
+    const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
 
     // Search for something
     await searchInput.fill("MCP")
@@ -245,7 +246,7 @@ test.describe("Registry Search and Pagination", () => {
   })
 
   test("should show no results message for non-existent search", async ({ page }) => {
-    const searchInput = page.getByPlaceholder("Search MCP servers...")
+    const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
 
     // Search for something that doesn't exist
     await searchInput.fill("xyznonexistentserver123")
@@ -253,15 +254,15 @@ test.describe("Registry Search and Pagination", () => {
     await page.waitForLoadState("networkidle")
 
     // Should show no results message
-    await expect(page.getByText(/No servers found matching/)).toBeVisible()
-    await expect(page.getByText(/Try adjusting your search terms/)).toBeVisible()
+    await expect(page.getByText(/No servers match .xyznonexistentserver123./)).toBeVisible()
+    await expect(page.getByText(/Try a broader term/)).toBeVisible()
   })
 
   test("should debounce search input", async ({ page }) => {
-    const searchInput = page.getByPlaceholder("Search MCP servers...")
+    const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
 
     // Type quickly without waiting
-    await searchInput.type("Bio", { delay: 50 })
+    await searchInput.pressSequentially("Bio", { delay: 50 })
 
     // URL should not update immediately
     await page.waitForTimeout(100)
@@ -276,7 +277,7 @@ test.describe("Registry Search and Pagination", () => {
   })
 
   test("should show skeleton loading state during debounce and search", async ({ page }) => {
-    const searchInput = page.getByPlaceholder("Search MCP servers...")
+    const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
 
     // Get initial state - should have actual cards
     await expect(page.locator('[itemtype="https://schema.org/SoftwareApplication"]').first()).toBeVisible()
@@ -297,7 +298,7 @@ test.describe("Registry Search and Pagination", () => {
   })
 
   test("should display Add Your Server button", async ({ page }) => {
-    const addButton = page.getByRole("link", { name: /Add Your Server/ })
+    const addButton = page.getByRole("link", { name: /Add your server/i })
     await expect(addButton).toBeVisible()
 
     // Verify it links to the editor
@@ -306,7 +307,7 @@ test.describe("Registry Search and Pagination", () => {
 
   test("should maintain URL state on page reload", async ({ page }) => {
     // Set up a specific state
-    const searchInput = page.getByPlaceholder("Search MCP servers...")
+    const searchInput = page.getByRole("searchbox", { name: "Search MCP servers" })
     await searchInput.fill("BioContextAI")
     await page.waitForURL(/search=BioContextAI/)
 
@@ -329,6 +330,6 @@ test.describe("Registry Search and Pagination", () => {
     await expect(searchInput).toHaveValue("BioContextAI")
 
     // Sort should be set
-    await expect(sortSelect).toContainText("Most Helpful")
+    await expect(sortSelect).toContainText("Most helpful")
   })
 })

@@ -1,8 +1,8 @@
+import { auth } from "@/auth"
 import { isUserAdmin } from "@/lib/auth"
-import { auth } from "auth"
-import { Settings, User } from "lucide-react"
+import { Settings, ShieldCheck, User } from "lucide-react"
 import Link from "next/link"
-import { SignOut } from "./auth-components"
+import { SignOutMenuItem } from "./sign-out-menu-item"
 import { Avatar, AvatarImage } from "./ui/avatar"
 import { Button } from "./ui/button"
 import {
@@ -18,38 +18,41 @@ export default async function UserButton() {
   const session = await auth()
   if (!session?.user)
     return (
-      <Link href="/signin">
-        <Button size="sm">Sign In</Button>
-      </Link>
+      <Button size="sm" asChild>
+        <Link href="/signin">Sign in</Link>
+      </Button>
     )
 
-  // Check if user is admin
   const adminStatus = await isUserAdmin(session.user.id)
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="relative h-8 w-8 rounded-full bg-accent">
+          <Button
+            variant="ghost"
+            className="bg-accent hover:ring-ring/40 relative size-8 rounded-full p-0 transition-shadow hover:ring-2"
+            aria-label="Account menu"
+          >
             {session.user.image ? (
-              <Avatar className="h-8 w-8 ">
+              <Avatar className="size-8">
                 <AvatarImage src={session.user.image} alt={session.user.name ?? ""} />
               </Avatar>
             ) : (
-              <User className="h-4 w-4 text-muted-foreground" />
+              <User className="text-muted-foreground h-4 w-4" />
             )}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-56 p-2" align="end" forceMount>
           <DropdownMenuLabel className="font-normal">
             <div className="flex flex-col space-y-3">
-              <p className="text-sm font-medium leading-none">{session.user.name}</p>
-              <p className="text-muted-foreground text-xs leading-none truncate">{session.user.email}</p>
+              <p className="text-sm leading-none font-medium">{session.user.name}</p>
+              <p className="text-muted-foreground truncate text-xs leading-none">{session.user.email}</p>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
-            <Link href="/settings" className="flex items-center gap-2 cursor-pointer">
+            <Link href="/settings" className="flex cursor-pointer items-center gap-2">
               <Settings className="h-4 w-4" />
               Settings
             </Link>
@@ -58,17 +61,15 @@ export default async function UserButton() {
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
-                <Link href="/admin/user" className="flex items-center gap-2 cursor-pointer">
-                  <Settings className="h-4 w-4" />
-                  Admin Panel
+                <Link href="/admin/user" className="flex cursor-pointer items-center gap-2">
+                  <ShieldCheck className="h-4 w-4" />
+                  Admin panel
                 </Link>
               </DropdownMenuItem>
             </>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="mt-2">
-            <SignOut />
-          </DropdownMenuItem>
+          <SignOutMenuItem />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

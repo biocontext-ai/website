@@ -80,27 +80,27 @@ EOF
     <div className="space-y-2">
       {showAsAlert && (
         <>
-          <p className="font-medium text-sm">Next Steps:</p>
-          <p className=" text-muted-foreground">Follow these commands to add your MCP server to the registry:</p>
+          <p className="text-sm font-medium">Next Steps:</p>
+          <p className="text-muted-foreground">Follow these commands to add your MCP server to the registry:</p>
         </>
       )}
 
       {showAsAlert && hasPrefilledItems && (
-        <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-md p-2 mt-2">
-          <p className=" text-blue-700 dark:text-blue-300">
+        <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 p-2 dark:border-blue-800 dark:bg-blue-950/20">
+          <p className="text-blue-700 dark:text-blue-300">
             Some items are pre-filled based on your form data. Please review and complete the remaining items.
           </p>
         </div>
       )}
 
-      <div className="space-y-3 mt-2">
+      <div className="mt-2 space-y-3">
         <div className="min-w-0">
-          <p className=" font-medium mb-1">1. Fork and clone the registry:</p>
+          <p className="mb-1 font-medium">1. Fork and clone the registry:</p>
           <CodeBlock value="gh repo fork biocontext-ai/registry --clone" language="bash" />
         </div>
 
         <div className="min-w-0">
-          <p className=" font-medium mb-1">2. Navigate to the repository and create a branch:</p>
+          <p className="mb-1 font-medium">2. Navigate to the repository and create a branch:</p>
           <CodeBlock
             value={`cd registry
 git checkout -b add-${directoryName}`}
@@ -109,7 +109,7 @@ git checkout -b add-${directoryName}`}
         </div>
 
         <div className="min-w-0">
-          <p className=" font-medium mb-1">3. Set up the environment:</p>
+          <p className="mb-1 font-medium">3. Set up the environment:</p>
           <CodeBlock
             value={`uv venv
 source .venv/bin/activate
@@ -120,7 +120,7 @@ uv run pre-commit install`}
         </div>
 
         <div className="min-w-0">
-          <p className=" font-medium mb-1">4. Create directory and add files:</p>
+          <p className="mb-1 font-medium">4. Create directory and add files:</p>
           <CodeBlock
             value={`mkdir -p servers/${directoryName}
 mv ~/Downloads/meta.yaml servers/${directoryName}/${
@@ -134,7 +134,7 @@ mv ~/Downloads/mcp.json servers/${directoryName}/`
         </div>
 
         <div className="min-w-0">
-          <p className=" font-medium mb-1">5. Commit and push:</p>
+          <p className="mb-1 font-medium">5. Commit and push:</p>
           <CodeBlock
             value={`git add servers/${directoryName}/
 git commit -m "Add ${serverName} to registry"
@@ -144,9 +144,9 @@ git push origin add-${directoryName}`}
         </div>
 
         <div className="min-w-0">
-          <p className=" font-medium mb-1">6. Create a Pull Request:</p>
+          <p className="mb-1 font-medium">6. Create a Pull Request:</p>
           {showAsAlert && hasPrefilledItems && (
-            <p className=" text-muted-foreground mb-1">
+            <p className="text-muted-foreground mb-1">
               Note: Some checklist items are pre-filled. Please verify all items and check the remaining boxes. You can
               edit the text as needed in the code block below.
             </p>
@@ -156,15 +156,15 @@ git push origin add-${directoryName}`}
       </div>
 
       {hasMcpJson && (
-        <p className=" text-muted-foreground mt-2 pt-2 border-t">
+        <p className="text-muted-foreground mt-2 border-t pt-2">
           💡 Tip: Share <code className="font-mono text-[0.9em]">mcp.json</code> with your users for easy installation
-          in MCP clients like Claude Desktop, Cursor, and VS Code.
+          in MCP clients like Claude, VS Code and Grok Build.
         </p>
       )}
 
       {repositoryUrl && (
-        <div className="mt-2 pt-2 border-t">
-          <p className=" text-muted-foreground mb-2">
+        <div className="mt-2 border-t pt-2">
+          <p className="text-muted-foreground mb-2">
             🏷️ Optional: Add the BioContextAI registry badge to your repository README:
           </p>
           <CodeBlock
@@ -175,7 +175,7 @@ git push origin add-${directoryName}`}
       )}
 
       {showAsAlert && (
-        <p className=" text-muted-foreground mt-2 pt-2 border-t">
+        <p className="text-muted-foreground mt-2 border-t pt-2">
           📚 For more details, see the{" "}
           <a
             href="/docs/registry/contributing"

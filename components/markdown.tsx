@@ -1,9 +1,11 @@
 import { parseGitHubComRepoUrl, parseGitLabComLinkContext } from "@/lib/repo-code-host-url"
 import "@/node_modules/rehype-github-alerts/dist/styling/css/index.css"
+import type { Root as HastRoot, RootContent } from "hast"
 import { defaultSchema } from "hast-util-sanitize"
+import { ImageIcon } from "lucide-react"
 import { StaticImport } from "next/dist/shared/lib/get-img-props"
 import Image from "next/image"
-import ReactMarkdown from "react-markdown"
+import ReactMarkdown, { type Components } from "react-markdown"
 import rehypeExternalLinks from "rehype-external-links"
 import { rehypeGithubAlerts } from "rehype-github-alerts"
 import rehypeRaw from "rehype-raw"
@@ -12,10 +14,26 @@ import remarkGfm from "remark-gfm"
 import remarkSubSuper from "remark-supersub"
 import { Pluggable, PluggableList } from "unified"
 import CodeBlock from "./code-block"
+import MarkdownImage from "./markdown-image"
 
 interface MarkdownProps {
   children: string
   repositoryUrl?: string
+  headingOffset?: number
+  imagesAsLinks?: boolean
+}
+
+const HEADING_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const
+
+function shiftedHeadingComponents(offset: number): Components {
+  if (offset <= 0) return {}
+  return Object.fromEntries(
+    HEADING_TAGS.map((tag, index) => {
+      const Tag = HEADING_TAGS[Math.min(index + offset, HEADING_TAGS.length - 1)]
+      const Heading: Components[typeof tag] = ({ node: _node, ...rest }) => <Tag {...rest} />
+      return [tag, Heading]
+    }),
+  )
 }
 
 const sanitizeSchema = {
@@ -29,50 +47,48 @@ const sanitizeSchema = {
   },
 }
 
-// Helper function to clean up problematic HTML tags while preserving content
-function cleanProblematicHtmlTags(content: string): string {
-  // List of HTML tags that should be removed but their content preserved
-  const problematicTags = ["body", "section"]
+// All string preprocessing below must stay linear in the input size: README content is untrusted and can be large.
+function stripHtmlComments(content: string): string {
+  const commentEnd = /--!?>/g
+  let result = ""
+  let position = 0
 
-  let cleanedContent = content
+  while (position < content.length) {
+    const start = content.indexOf("<!--", position)
+    if (start === -1) {
+      result += content.slice(position)
+      break
+    }
+    result += content.slice(position, start)
 
-  // Remove problematic tags but keep their content
-  for (const tag of problematicTags) {
-    // Match opening and closing tags (case insensitive, with optional attributes)
-    // Also handle leading whitespace before tags
-    const openTagRegex = new RegExp(`^\\s*<${tag}[^>]*>\\s*`, "gmi")
-    const closeTagRegex = new RegExp(`\\s*</${tag}>\\s*$`, "gmi")
-
-    // Remove opening tags with any leading whitespace
-    cleanedContent = cleanedContent.replace(openTagRegex, "")
-    // Remove closing tags with any trailing whitespace
-    cleanedContent = cleanedContent.replace(closeTagRegex, "")
+    commentEnd.lastIndex = start + 4
+    const end = commentEnd.exec(content)
+    if (!end) break
+    position = end.index + end[0].length
   }
 
-  // Security: Clean up HTML comments to prevent injection attacks
-  // Multiple passes handle various edge cases and malformed comment patterns
-  // Note: rehype-sanitize provides additional protection, but defense in depth is critical
+  return result
+}
 
-  // First pass: standard well-formed HTML comments (including --!> variant)
-  cleanedContent = cleanedContent.replace(/<!--[\s\S]*?--!?>/g, "")
+function replaceDelimited(content: string, open: string, close: string, replace: (inner: string) => string): string {
+  let result = ""
+  let position = 0
 
-  // Second pass: unclosed or malformed comments that could bypass sanitization
-  cleanedContent = cleanedContent.replace(/<!--[\s\S]*$/g, "") // Unclosed comments at end
-  cleanedContent = cleanedContent.replace(/^[\s\S]*?--!?>/g, "") // Comments without opening tag (both --> and --!>)
+  while (position < content.length) {
+    const start = content.indexOf(open, position)
+    if (start === -1) break
+    const end = content.indexOf(close, start + open.length)
+    if (end === -1) break
+    result += content.slice(position, start) + replace(content.slice(start + open.length, end))
+    position = end + close.length
+  }
 
-  // Third pass: remove malformed comment-like patterns
-  cleanedContent = cleanedContent.replace(/<--[^>]*>/g, "") // Single dash variants
-  cleanedContent = cleanedContent.replace(/<!-[^>]*>/g, "") // Partial opening tags
-  cleanedContent = cleanedContent.replace(/<!--[^>]*$/g, "") // Incomplete opening tags at end
+  return result + content.slice(position)
+}
 
-  // Clean up excessive whitespace that might result from tag removal
-  cleanedContent = cleanedContent.replace(/\n\s*\n\s*\n/g, "\n\n")
-
-  // Don't remove leading whitespace indiscriminately as it breaks code block indentation
-  // Only remove leading whitespace from lines that are clearly not part of code blocks
-  // This is a more conservative approach that preserves code formatting
-
-  return cleanedContent
+function cleanProblematicHtmlTags(content: string): string {
+  const withoutWrapperTags = content.replace(/<\/?(?:body|section)\b[^<>\n]*>/gi, "")
+  return stripHtmlComments(withoutWrapperTags).replace(/\n\s*\n\s*\n/g, "\n\n")
 }
 
 const RAW_FRIENDLY_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "svg", "ico", "pdf", "zip", "tar", "gz"] as const
@@ -119,35 +135,38 @@ function relativePathToNavigableUrl(relPath: string, r: RelativeRepoLinkRewrite)
   return r.toBlob(p)
 }
 
-function rewriteRelativeMarkdownLinks(content: string, r: RelativeRepoLinkRewrite): string {
-  content = content.replace(/\[([^\]]*)\]\(([^)]+)\)/g, (match, text, url) => {
-    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("mailto:") || url.startsWith("#")) {
-      return match
-    }
-    const convertedUrl = relativePathToNavigableUrl(url, r)
-    if (!convertedUrl) return match
-    return `[${text}](${convertedUrl})`
-  })
+function hasUrlScheme(url: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:/i.test(url)
+}
 
-  content = content.replace(/<a\s+[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)<\/a>/gi, (match, url) => {
-    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("mailto:") || url.startsWith("#")) {
-      return match
-    }
-    const convertedUrl = relativePathToNavigableUrl(url, r)
-    if (!convertedUrl) return match
-    return match.replace(/href\s*=\s*["'][^"']+["']/, `href="${convertedUrl}"`)
-  })
+function rewriteRelativeHref(href: string, r: RelativeRepoLinkRewrite): string | null {
+  if (href.startsWith("#") || hasUrlScheme(href)) return null
+  return relativePathToNavigableUrl(href, r)
+}
 
-  content = content.replace(/<img\s+[^>]*src\s*=\s*["']([^"']+)["'][^>]*>/gi, (match, src) => {
-    if (src.startsWith("http://") || src.startsWith("https://") || src.startsWith("data:")) {
-      return match
-    }
-    if (isDangerousRelativeRepoPath(src)) return match
-    const convertedSrc = r.toRaw(stripLeadingDotSlash(src).replace(/\\/g, "/"))
-    return match.replace(/src\s*=\s*["'][^"']+["']/, `src="${convertedSrc}"`)
-  })
+function rewriteRelativeSrc(src: string, r: RelativeRepoLinkRewrite): string | null {
+  if (hasUrlScheme(src) || isDangerousRelativeRepoPath(src)) return null
+  return r.toRaw(stripLeadingDotSlash(src).replace(/\\/g, "/"))
+}
 
-  return content
+function rehypeRelativeRepoLinks(options: { rewrite: RelativeRepoLinkRewrite }) {
+  return (tree: HastRoot) => {
+    const stack: Array<HastRoot | RootContent> = [tree]
+    while (stack.length > 0) {
+      const node = stack.pop()!
+      if (node.type === "element") {
+        const { href, src } = node.properties
+        if (node.tagName === "a" && typeof href === "string") {
+          const converted = rewriteRelativeHref(href, options.rewrite)
+          if (converted) node.properties.href = converted
+        } else if (node.tagName === "img" && typeof src === "string") {
+          const converted = rewriteRelativeSrc(src, options.rewrite)
+          if (converted) node.properties.src = converted
+        }
+      }
+      if ("children" in node) stack.push(...node.children)
+    }
+  }
 }
 
 function githubRelativeLinkRewrite(repositoryUrl: string): RelativeRepoLinkRewrite | null {
@@ -173,51 +192,44 @@ function gitlabRelativeLinkRewrite(projectPath: string, ref: string): RelativeRe
   }
 }
 
-function convertRelativeRepoLinks(content: string, repositoryUrl: string): string {
+function relativeRepoLinkRewrite(repositoryUrl: string): RelativeRepoLinkRewrite | null {
   const gh = githubRelativeLinkRewrite(repositoryUrl)
-  if (gh) return rewriteRelativeMarkdownLinks(content, gh)
+  if (gh) return gh
 
   const gl = parseGitLabComLinkContext(repositoryUrl)
-  if (gl) return rewriteRelativeMarkdownLinks(content, gitlabRelativeLinkRewrite(gl.projectPath, gl.ref))
+  if (gl) return gitlabRelativeLinkRewrite(gl.projectPath, gl.ref)
 
-  return content
+  return null
 }
 
 const Markdown = (props: MarkdownProps) => {
-  // First, clean up problematic HTML tags
-  let processedContent = cleanProblematicHtmlTags(props.children)
+  const repoLinkRewrite = props.repositoryUrl ? relativeRepoLinkRewrite(props.repositoryUrl) : null
 
-  if (props.repositoryUrl) {
-    processedContent = convertRelativeRepoLinks(processedContent, props.repositoryUrl)
-  }
-
-  // Then apply other transformations
-  const string = processedContent
-    .replace(/__(.*?)__/g, '<ins className="underline">$1</ins>')
-    .replace(/\\\[(.*?)\\\]/gs, (_, equation) => `$$${equation}$$`)
-    .replace(/\\\((.*?)\\\)/gs, (_, equation) => `$${equation}$`)
+  const withUnderline = cleanProblematicHtmlTags(props.children).replace(
+    /__(.*?)__/g,
+    '<ins className="underline">$1</ins>',
+  )
+  const withDisplayMath = replaceDelimited(withUnderline, "\\[", "\\]", (equation) => `$$${equation}$$`)
+  const string = replaceDelimited(withDisplayMath, "\\(", "\\)", (equation) => `$${equation}$`)
 
   return (
     <>
       <ReactMarkdown
         components={{
+          ...shiftedHeadingComponents(props.headingOffset ?? 0),
           code: (props: any) => {
             const { node, inline, className, children, ...rest } = props
 
-            // Check if it's inline code (multiple ways to detect)
-            const isInline =
-              inline || !className?.includes("language-") || (typeof children === "string" && !children.includes("\n"))
+            const isBlock = !inline && (className?.includes("language-") || String(children).includes("\n"))
 
-            // For inline code, just render as a simple code element
-            if (isInline) {
+            if (!isBlock) {
               return (
-                <code className={`px-1 py-0.5 rounded bg-muted text-sm font-mono ${className || ""}`} {...rest}>
+                <code className={`bg-muted rounded px-1 py-0.5 font-mono text-sm ${className || ""}`} {...rest}>
                   {children}
                 </code>
               )
             }
 
-            // For code blocks, extract language and content
             const match = /language-(\w+)/.exec(className || "")
             const language = match ? match[1] : "text"
             const value = String(children).replace(/\n$/, "")
@@ -228,17 +240,30 @@ const Markdown = (props: MarkdownProps) => {
             const substrings = rest.alt?.split("{{")
             const alt = substrings ? String(substrings[0]).trim() : rest.alt || "Image"
 
-            // Don't resize markdown images - use original dimensions or reasonable defaults
             const widthMatch = substrings && substrings.length >= 2 && String(substrings[1]).match(/w:\s?(\d+)/)
             const heightMatch = substrings && substrings.length >= 2 && String(substrings[1]).match(/h:\s?(\d+)/)
 
-            // Only use custom dimensions if explicitly specified in alt text
             const hasCustomDimensions = widthMatch || heightMatch
             const width = widthMatch ? parseInt(widthMatch[1], 10) : undefined
             const height = heightMatch ? parseInt(heightMatch[1], 10) : undefined
 
-            // Ensure src is always a string and handle empty/undefined cases
-            const src = rest.src || ""
+            const src = typeof rest.src === "string" ? rest.src : ""
+
+            if (props.imagesAsLinks) {
+              return /^https?:\/\//i.test(src) ? (
+                <a
+                  href={src}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="inline-flex items-center gap-1"
+                >
+                  <ImageIcon className="size-4 shrink-0" aria-hidden="true" />
+                  {alt || "Image"}
+                </a>
+              ) : (
+                <span>{alt || "Image"}</span>
+              )
+            }
 
             if (hasCustomDimensions) {
               return (
@@ -247,14 +272,13 @@ const Markdown = (props: MarkdownProps) => {
                   alt={alt}
                   width={width || 640}
                   height={height || 400}
-                  className="select-none object-contain"
+                  className="object-contain select-none"
                   unoptimized
                 />
               )
             }
 
-            // Use native img element like GitHub does for maximum compatibility
-            return <img src={src} alt={alt} style={{ maxWidth: "100%" }} className="select-none max-h-[480px]" />
+            return <MarkdownImage src={src} alt={alt} />
           },
           table: ({ node, ...rest }) => {
             return (
@@ -268,6 +292,7 @@ const Markdown = (props: MarkdownProps) => {
         rehypePlugins={
           [
             rehypeRaw,
+            ...(repoLinkRewrite ? [[rehypeRelativeRepoLinks, { rewrite: repoLinkRewrite }]] : []),
             [rehypeSanitize, sanitizeSchema],
             [
               rehypeExternalLinks,

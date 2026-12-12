@@ -1,12 +1,15 @@
 import SearchableRegistryList from "@/components/registry/searchable-registry-list"
+import { Button } from "@/components/ui/button"
 import { getPaginatedMCPServers } from "@/lib/registry"
+import { Plus } from "lucide-react"
 import type { Metadata } from "next"
 import { cacheLife, cacheTag } from "next/cache"
+import Link from "next/link"
 
 export const metadata: Metadata = {
-  title: "MCP Server Registry | BioContextAI",
+  title: "MCP Server Registry",
   description:
-    "Comprehensive registry of biomedical Model Context Protocol servers for AI-powered healthcare and research applications",
+    "Search MCP servers that connect AI assistants to biomedical databases and tools, with installation instructions for each.",
   keywords: ["MCP", "Model Context Protocol", "biomedical", "healthcare", "AI", "research"],
   openGraph: {
     title: "MCP Server Registry | BioContextAI",
@@ -64,37 +67,37 @@ export default async function RegistryPage({ searchParams }: RegistryPageProps) 
   const currentPage = Number(params.page) || 1
   const searchQuery = typeof params.search === "string" ? params.search : ""
   const sortBy = (typeof params.sort === "string" ? params.sort : "recommended") as
-    | "recommended"
-    | "alphabetical"
-    | "rating-desc"
-    | "stars-desc"
-    | "tools-desc"
-    | "date-newest"
-    | "date-oldest"
+    "recommended" | "alphabetical" | "rating-desc" | "stars-desc" | "tools-desc" | "date-newest" | "date-oldest"
   const hasInstallation = params.hasInstallation === "true"
   const isRemote = params.isRemote === "true"
 
   return (
-    <div className="container mx-auto px-4 py-8" itemScope itemType="https://schema.org/WebPage">
+    <div className="container mx-auto px-4 py-8 sm:py-10" itemScope itemType="https://schema.org/WebPage">
       <meta itemProp="name" content="BioContextAI Registry" />
       <meta
         itemProp="description"
-        content="Comprehensive registry of biomedical Model Context Protocol servers for AI-powered healthcare and research applications"
+        content="Search MCP servers that connect AI assistants to biomedical databases and tools, with installation instructions for each."
       />
       <link itemProp="url" href="https://biocontext.ai/registry" />
 
       <div className="space-y-8">
-        {/* Header */}
-        <div className="text-center space-y-6">
-          <div className="space-y-4">
-            <h1 className="text-3xl font-bold tracking-tight" itemProp="headline">
-              <span className="text-foreground">Registry</span>
+        <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-2">
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl" itemProp="headline">
+              Registry
             </h1>
-            <p className="text-lg text-center text-muted-foreground text-balance max-w-lg mx-auto">
-              Discover biomedical Model Context Protocol servers for your agentic AI applications
+            <p className="text-muted-foreground max-w-2xl text-base text-pretty sm:text-lg">
+              MCP servers that give your AI assistant access to biomedical databases and tools. Each entry shows how to
+              install it.
             </p>
           </div>
-        </div>
+          <Button asChild className="self-start sm:self-auto">
+            <Link href="/registry/editor">
+              <Plus aria-hidden />
+              Add your server
+            </Link>
+          </Button>
+        </header>
 
         <RegistryContent
           page={currentPage}

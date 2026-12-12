@@ -2,7 +2,7 @@
 
 import Chat from "@/components/chat/chat"
 import ImportMcpServerDialog from "@/components/chat/import-mcp-server-dialog"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 interface ChatWithImportProps {
   name?: string
@@ -11,12 +11,7 @@ interface ChatWithImportProps {
 }
 
 export default function ChatWithImport({ name, mcpName, mcpUrl }: ChatWithImportProps) {
-  const [dialogOpen, setDialogOpen] = useState(false)
-
-  // Auto-open dialog when component mounts
-  useEffect(() => {
-    setDialogOpen(true)
-  }, [])
+  const [dialogOpen, setDialogOpen] = useState(true)
 
   return (
     <>

@@ -1,12 +1,14 @@
+import { getClientIp, toRateLimitKey, UNKNOWN_CLIENT_IP } from "@/lib/client-ip"
 import { prisma } from "@/lib/prisma"
-import { headers } from "next/headers"
-import { NextRequest } from "next/server"
+import { Prisma } from "@prisma/client"
+import { NextRequest, NextResponse } from "next/server"
+import { randomUUID } from "node:crypto"
 import "server-only"
 
 export interface RateLimitConfig {
-  windowMs: number // Time window in milliseconds
-  maxRequests: number // Maximum requests per window
-  resourceType: string // Type of resource being rate limited
+  windowMs: number
+  maxRequests: number
+  resourceType: string
 }
 
 export interface RateLimitResult {
@@ -14,250 +16,107 @@ export interface RateLimitResult {
   remaining: number
   resetTime: Date
   totalRequests: number
+  limit: number
 }
 
-// Predefined rate limit configurations
+const DAY_MS = 24 * 60 * 60 * 1000
+
 export const RATE_LIMITS = {
-  CHAT_FREE: {
-    windowMs: 24 * 60 * 60 * 1000, // 24 hours
-    maxRequests: 50,
-    resourceType: "chat",
-  },
   REVIEWS: {
-    windowMs: 24 * 60 * 60 * 1000, // 24 hours
+    windowMs: DAY_MS,
     maxRequests: 20,
     resourceType: "reviews",
   },
   COLLECTIONS: {
-    windowMs: 24 * 60 * 60 * 1000, // 24 hours
+    windowMs: DAY_MS,
     maxRequests: 50,
     resourceType: "collections",
   },
   REPORTS_AUTHENTICATED: {
-    windowMs: 24 * 60 * 60 * 1000, // 24 hours
+    windowMs: DAY_MS,
     maxRequests: 100,
     resourceType: "reports",
   },
   REPORTS_UNAUTHENTICATED: {
-    windowMs: 24 * 60 * 60 * 1000, // 24 hours
+    windowMs: DAY_MS,
     maxRequests: 50,
     resourceType: "reports",
   },
+  CHAT: {
+    windowMs: 60 * 60 * 1000,
+    maxRequests: 300,
+    resourceType: "chat",
+  },
 } as const
 
-/**
- * Extract IP address from request headers
- * Checks common headers set by proxies and load balancers
- */
-export async function getClientIp(request: NextRequest): Promise<string> {
-  // Try to get real IP from various headers
-  const requestHeaders = await headers()
-  const forwardedFor = requestHeaders.get("x-forwarded-for")
-  if (forwardedFor) {
-    // x-forwarded-for can contain multiple IPs, take the first one
-    return forwardedFor.split(",")[0].trim()
+interface RateLimitRow {
+  requestCount: number
+  windowStartTime: Date
+}
+
+function toRateLimitResult(row: RateLimitRow | undefined, config: RateLimitConfig, now: Date): RateLimitResult {
+  if (!row) {
+    return {
+      allowed: false,
+      remaining: 0,
+      resetTime: new Date(now.getTime() + config.windowMs),
+      totalRequests: config.maxRequests,
+      limit: config.maxRequests,
+    }
   }
 
-  const realIp = requestHeaders.get("x-real-ip")
-  if (realIp) {
-    return realIp
+  return {
+    allowed: row.requestCount <= config.maxRequests,
+    remaining: Math.max(0, config.maxRequests - row.requestCount),
+    resetTime: new Date(new Date(row.windowStartTime).getTime() + config.windowMs),
+    totalRequests: Math.min(row.requestCount, config.maxRequests),
+    limit: config.maxRequests,
   }
-
-  // Fallback to connection remote address (may not be available in all environments)
-  return "unknown"
 }
 
 /**
- * Check rate limit for authenticated users (user ID based)
+ * Counts one request atomically: a single INSERT ... ON CONFLICT DO UPDATE either creates the row, resets an
+ * expired window, or increments the counter (capped at maxRequests + 1). The request is allowed when the
+ * returned count is at most maxRequests.
  */
+async function countRequest(
+  keyColumn: "userId" | "ipAddress",
+  key: string,
+  config: RateLimitConfig,
+): Promise<RateLimitResult> {
+  const now = new Date()
+  const windowStart = new Date(now.getTime() - config.windowMs)
+  const cap = config.maxRequests + 1
+  const column = Prisma.raw(`"${keyColumn}"`)
+
+  const rows = await prisma.$queryRaw<RateLimitRow[]>`
+    INSERT INTO "RateLimit" ("id", ${column}, "resourceType", "requestCount", "windowStartTime", "lastRequestTime", "createdAt", "updatedAt")
+    VALUES (${randomUUID()}, ${key}, ${config.resourceType}, 1, ${now}::timestamp(3), ${now}::timestamp(3), ${now}::timestamp(3), ${now}::timestamp(3))
+    ON CONFLICT (${column}, "resourceType") DO UPDATE SET
+      "requestCount" = CASE
+        WHEN "RateLimit"."windowStartTime" < ${windowStart}::timestamp(3) THEN 1
+        ELSE LEAST("RateLimit"."requestCount" + 1, ${cap}::integer)
+      END,
+      "windowStartTime" = CASE
+        WHEN "RateLimit"."windowStartTime" < ${windowStart}::timestamp(3) THEN ${now}::timestamp(3)
+        ELSE "RateLimit"."windowStartTime"
+      END,
+      "lastRequestTime" = ${now}::timestamp(3),
+      "updatedAt" = ${now}::timestamp(3)
+    RETURNING "requestCount", "windowStartTime"
+  `
+
+  return toRateLimitResult(rows[0], config, now)
+}
+
 export async function checkUserRateLimit(userId: string, config: RateLimitConfig): Promise<RateLimitResult> {
-  const now = new Date()
-  const windowStart = new Date(now.getTime() - config.windowMs)
-
-  // Find or create rate limit record
-  let rateLimit = await prisma.rateLimit.findUnique({
-    where: {
-      userId_resourceType: {
-        userId: userId,
-        resourceType: config.resourceType,
-      },
-    },
-  })
-
-  // If no record exists, create one
-  if (!rateLimit) {
-    rateLimit = await prisma.rateLimit.create({
-      data: {
-        userId: userId,
-        resourceType: config.resourceType,
-        requestCount: 1,
-        windowStartTime: now,
-        lastRequestTime: now,
-      },
-    })
-    return {
-      allowed: true,
-      remaining: config.maxRequests - 1,
-      resetTime: new Date(now.getTime() + config.windowMs),
-      totalRequests: 1,
-    }
-  }
-
-  // Check if the current window has expired
-  if (rateLimit.windowStartTime < windowStart) {
-    // Reset the window
-    rateLimit = await prisma.rateLimit.update({
-      where: {
-        userId_resourceType: {
-          userId: userId,
-          resourceType: config.resourceType,
-        },
-      },
-      data: {
-        requestCount: 1,
-        windowStartTime: now,
-        lastRequestTime: now,
-      },
-    })
-    return {
-      allowed: true,
-      remaining: config.maxRequests - 1,
-      resetTime: new Date(now.getTime() + config.windowMs),
-      totalRequests: 1,
-    }
-  }
-
-  // Check if user has exceeded the limit
-  if (rateLimit.requestCount >= config.maxRequests) {
-    const resetTime = new Date(rateLimit.windowStartTime.getTime() + config.windowMs)
-    return {
-      allowed: false,
-      remaining: 0,
-      resetTime,
-      totalRequests: rateLimit.requestCount,
-    }
-  }
-
-  // Increment the request count
-  rateLimit = await prisma.rateLimit.update({
-    where: {
-      userId_resourceType: {
-        userId: userId,
-        resourceType: config.resourceType,
-      },
-    },
-    data: {
-      requestCount: rateLimit.requestCount + 1,
-      lastRequestTime: now,
-    },
-  })
-
-  const resetTime = new Date(rateLimit.windowStartTime.getTime() + config.windowMs)
-  return {
-    allowed: true,
-    remaining: config.maxRequests - rateLimit.requestCount,
-    resetTime,
-    totalRequests: rateLimit.requestCount,
-  }
+  return countRequest("userId", userId, config)
 }
 
-/**
- * Check rate limit for unauthenticated users (IP based)
- */
-export async function checkIpRateLimit(ipAddress: string, config: RateLimitConfig): Promise<RateLimitResult> {
-  const now = new Date()
-  const windowStart = new Date(now.getTime() - config.windowMs)
-
-  // Find or create rate limit record
-  let rateLimit = await prisma.rateLimit.findUnique({
-    where: {
-      ipAddress_resourceType: {
-        ipAddress: ipAddress,
-        resourceType: config.resourceType,
-      },
-    },
-  })
-
-  // If no record exists, create one
-  if (!rateLimit) {
-    rateLimit = await prisma.rateLimit.create({
-      data: {
-        ipAddress: ipAddress,
-        resourceType: config.resourceType,
-        requestCount: 1,
-        windowStartTime: now,
-        lastRequestTime: now,
-      },
-    })
-    return {
-      allowed: true,
-      remaining: config.maxRequests - 1,
-      resetTime: new Date(now.getTime() + config.windowMs),
-      totalRequests: 1,
-    }
-  }
-
-  // Check if the current window has expired
-  if (rateLimit.windowStartTime < windowStart) {
-    // Reset the window
-    rateLimit = await prisma.rateLimit.update({
-      where: {
-        ipAddress_resourceType: {
-          ipAddress: ipAddress,
-          resourceType: config.resourceType,
-        },
-      },
-      data: {
-        requestCount: 1,
-        windowStartTime: now,
-        lastRequestTime: now,
-      },
-    })
-    return {
-      allowed: true,
-      remaining: config.maxRequests - 1,
-      resetTime: new Date(now.getTime() + config.windowMs),
-      totalRequests: 1,
-    }
-  }
-
-  // Check if IP has exceeded the limit
-  if (rateLimit.requestCount >= config.maxRequests) {
-    const resetTime = new Date(rateLimit.windowStartTime.getTime() + config.windowMs)
-    return {
-      allowed: false,
-      remaining: 0,
-      resetTime,
-      totalRequests: rateLimit.requestCount,
-    }
-  }
-
-  // Increment the request count
-  rateLimit = await prisma.rateLimit.update({
-    where: {
-      ipAddress_resourceType: {
-        ipAddress: ipAddress,
-        resourceType: config.resourceType,
-      },
-    },
-    data: {
-      requestCount: rateLimit.requestCount + 1,
-      lastRequestTime: now,
-    },
-  })
-
-  const resetTime = new Date(rateLimit.windowStartTime.getTime() + config.windowMs)
-  return {
-    allowed: true,
-    remaining: config.maxRequests - rateLimit.requestCount,
-    resetTime,
-    totalRequests: rateLimit.requestCount,
-  }
+export async function checkIpRateLimit(clientIp: string, config: RateLimitConfig): Promise<RateLimitResult> {
+  return countRequest("ipAddress", toRateLimitKey(clientIp), config)
 }
 
-/**
- * Combined rate limit check - uses user ID if available, falls back to IP
- */
 export async function checkRateLimit(
   request: NextRequest,
   userId: string | null,
@@ -267,46 +126,33 @@ export async function checkRateLimit(
     return checkUserRateLimit(userId, config)
   }
 
-  const ipAddress = await getClientIp(request)
-  if (ipAddress === "unknown") {
-    // If we can't determine IP, apply stricter limits
-    return {
-      allowed: false,
-      remaining: 0,
-      resetTime: new Date(Date.now() + config.windowMs),
-      totalRequests: config.maxRequests,
-    }
+  const ipAddress = getClientIp(request.headers)
+  if (ipAddress === UNKNOWN_CLIENT_IP) {
+    return toRateLimitResult(undefined, config, new Date())
   }
 
   return checkIpRateLimit(ipAddress, config)
 }
 
-/**
- * Create a rate limit error response with appropriate headers
- */
-export function createRateLimitError(result: RateLimitResult) {
-  const resetTimeFormatted = result.resetTime.toLocaleString()
-  const retryAfter = Math.ceil((result.resetTime.getTime() - Date.now()) / 1000) // seconds
+export function createRateLimitError(result: RateLimitResult, extraHeaders: Record<string, string> = {}): NextResponse {
+  const retryAfter = Math.max(0, Math.ceil((result.resetTime.getTime() - Date.now()) / 1000))
 
-  const response = new Response(
-    JSON.stringify({
+  return NextResponse.json(
+    {
       error: "Rate limit exceeded",
-      message: `Too many requests. Please try again after ${resetTimeFormatted}`,
+      message: `Too many requests. Please try again after ${result.resetTime.toUTCString()}`,
       resetTime: result.resetTime.toISOString(),
-      retryAfter: retryAfter,
-    }),
+      retryAfter,
+    },
     {
       status: 429,
       headers: {
-        "Content-Type": "application/json",
+        ...extraHeaders,
         "Retry-After": retryAfter.toString(),
-        "X-RateLimit-Limit": result.totalRequests.toString(),
+        "X-RateLimit-Limit": result.limit.toString(),
         "X-RateLimit-Remaining": result.remaining.toString(),
         "X-RateLimit-Reset": result.resetTime.toISOString(),
       },
     },
   )
-
-  // Return as any to work with both Response and NextResponse contexts
-  return response as any
 }

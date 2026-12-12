@@ -1,12 +1,13 @@
 import { blockUser, createAuthHandler, unblockUser } from "@/lib/auth"
+import { createErrorResponse } from "@/lib/error-handling"
+import { readJson } from "@/lib/request-body"
 import { isBlockUserRequest } from "@/types/api"
 import { NextRequest, NextResponse } from "next/server"
 
-// PATCH /api/user/[id]/block - Block a user (admin only)
 export const PATCH = createAuthHandler(
   async (request: NextRequest, user, context: { params: Promise<{ id: string }> }) => {
     try {
-      const requestBody = await request.json()
+      const requestBody = await readJson(request)
 
       if (!isBlockUserRequest(requestBody)) {
         return NextResponse.json({ error: "Invalid request format" }, { status: 400 })
@@ -19,7 +20,6 @@ export const PATCH = createAuthHandler(
         return NextResponse.json({ error: "User ID is required" }, { status: 400 })
       }
 
-      // Prevent admin from blocking themselves
       if (userId === user.id) {
         return NextResponse.json({ error: "You cannot block yourself" }, { status: 400 })
       }
@@ -34,9 +34,8 @@ export const PATCH = createAuthHandler(
         return NextResponse.json({ error: "Invalid action. Use 'block' or 'unblock'" }, { status: 400 })
       }
     } catch (error) {
-      console.error("Error updating user status:", error)
-      return NextResponse.json({ error: "Failed to update user status" }, { status: 500 })
+      return createErrorResponse(error, "Failed to update user status")
     }
   },
-  true, // Require admin access
+  true,
 )

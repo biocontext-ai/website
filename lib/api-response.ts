@@ -16,7 +16,7 @@ interface ApiResponse<T = any> {
 /**
  * Create a successful API response
  */
-export function createSuccessResponse<T>(
+export function createV1SuccessResponse<T>(
   data: T,
   options: {
     version: string
@@ -39,7 +39,7 @@ export function createSuccessResponse<T>(
 /**
  * Create an error API response
  */
-export function createErrorResponse(
+function createV1ErrorResponse(
   error: string,
   options: {
     version: string
@@ -61,19 +61,19 @@ export function createErrorResponse(
  * Create a server error response (500)
  */
 export function createServerErrorResponse(error: string, version: string): NextResponse<ApiResponse> {
-  return createErrorResponse(error, { version, status: 500 })
+  return createV1ErrorResponse(error, { version, status: 500 })
 }
 
 /**
  * Create a not found response (404)
  */
 export function createNotFoundResponse(error: string, version: string): NextResponse<ApiResponse> {
-  return createErrorResponse(error, { version, status: 404 })
+  return createV1ErrorResponse(error, { version, status: 404 })
 }
 
 /**
  * Create a bad request response (400)
  */
 export function createBadRequestResponse(error: string, version: string): NextResponse<ApiResponse> {
-  return createErrorResponse(error, { version, status: 400 })
+  return createV1ErrorResponse(error, { version, status: 400 })
 }

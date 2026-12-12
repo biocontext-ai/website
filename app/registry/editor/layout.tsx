@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
-  title: "Add MCP Server | BioContextAI Registry",
+  title: "Add an MCP server",
   description:
     "Contribute your biomedical Model Context Protocol server to the BioContextAI Registry. Help researchers discover and use FAIR research software for AI-driven biomedical research.",
   keywords: [

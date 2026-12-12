@@ -1,8 +1,8 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Download } from "lucide-react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Download, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -33,10 +33,10 @@ export default function DataExportSection() {
       window.URL.revokeObjectURL(url)
       document.body.removeChild(a)
 
-      toast.success("Your data has been exported successfully")
+      toast.success("Data exported")
     } catch (error) {
       console.error("Error exporting data:", error)
-      toast.error("Failed to export data. Please try again.")
+      toast.error("Could not export your data")
     } finally {
       setIsExporting(false)
     }
@@ -45,19 +45,19 @@ export default function DataExportSection() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Export Your Data</CardTitle>
-        <CardDescription>Download a copy of all your personal data in JSON format</CardDescription>
+        <CardTitle className="text-lg" asChild>
+          <h2>Export your data</h2>
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            This export includes your profile information, reviews, collections, blog posts, and all associated data
-            stored in our system. Please note that chat messages are stored locally in your browser and are not included
-            in this export.
+          <p className="text-muted-foreground text-sm">
+            The JSON file contains your profile, reviews, collections and blog posts. Your chat conversations are stored
+            only in your browser, so they are not part of the export.
           </p>
-          <Button onClick={handleExport} disabled={isExporting} className="w-full sm:w-auto">
-            <Download className="mr-2 h-4 w-4" />
-            {isExporting ? "Exporting..." : "Export My Data"}
+          <Button onClick={handleExport} disabled={isExporting} variant="outline" className="w-full sm:w-auto">
+            {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {isExporting ? "Exporting…" : "Download my data"}
           </Button>
         </div>
       </CardContent>

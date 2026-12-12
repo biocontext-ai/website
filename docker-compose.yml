@@ -1,0 +1,25 @@
+name: biocontext-website
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: biocontext-website-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: biocontext
+      POSTGRES_PASSWORD: biocontext
+      POSTGRES_DB: biocontext
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U biocontext -d biocontext"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
+    name: biocontext-website-pgdata

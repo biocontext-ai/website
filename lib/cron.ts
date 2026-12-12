@@ -1,9 +1,11 @@
 import { timingSafeEqual } from "crypto"
-import { NextRequest } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
+import "server-only"
 
-import { checkIpRateLimit, getClientIp, RateLimitConfig } from "@/lib/rate-limiting"
+import { getClientIp } from "@/lib/client-ip"
+import { env } from "@/lib/env"
+import { checkIpRateLimit, createRateLimitError, RateLimitConfig } from "@/lib/rate-limiting"
 import { logSecurityEventFromRequest, SecurityEventType } from "@/lib/security-events"
-import { headers } from "next/headers"
 
 const CRON_RATE_LIMIT: RateLimitConfig = {
   windowMs: 60 * 1000,
@@ -17,86 +19,55 @@ const CRON_DAILY_RATE_LIMIT: RateLimitConfig = {
   resourceType: "cron-daily",
 }
 
-export async function isCronRequest(request: NextRequest): Promise<boolean> {
-  const authHeader = (await headers()).get("authorization")
-  const expectedToken = process.env.CRON_SECRET
+function hasValidCronToken(authHeader: string | null): boolean {
+  const expectedToken = env.CRON_SECRET
+  const providedToken = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]
+  if (!expectedToken || !providedToken) return false
 
-  if (!expectedToken || !authHeader) {
-    return false
-  }
-
-  const match = authHeader.match(/^Bearer\s+(.+)$/i)
-  if (!match) {
-    return false
-  }
-
-  const providedToken = match[1]
-
-  try {
-    const expectedBuffer = Buffer.from(expectedToken, "utf8")
-    const providedBuffer = Buffer.from(providedToken, "utf8")
-
-    if (expectedBuffer.length !== providedBuffer.length) {
-      return false
-    }
-
-    return timingSafeEqual(expectedBuffer, providedBuffer)
-  } catch {
-    return false
-  }
+  const expectedBuffer = Buffer.from(expectedToken, "utf8")
+  const providedBuffer = Buffer.from(providedToken, "utf8")
+  return expectedBuffer.length === providedBuffer.length && timingSafeEqual(expectedBuffer, providedBuffer)
 }
 
-export async function verifyCronRequest(request: NextRequest): Promise<boolean> {
-  const [clientIp, isValidToken, requestHeaders] = await Promise.all([
-    getClientIp(request),
-    isCronRequest(request),
-    headers(),
-  ])
+/**
+ * Returns null when the request carries the cron bearer token and the job is within its limits, otherwise the
+ * response to send (401 or 429). Limits are counted per job path, because the scheduler may call the container
+ * directly without any forwarding headers.
+ */
+export async function verifyCronRequest(request: NextRequest): Promise<NextResponse | null> {
+  const authHeader = request.headers.get("authorization")
+  const clientIp = getClientIp(request.headers)
+  const path = request.nextUrl.pathname
 
-  if (!isValidToken) {
+  if (!hasValidCronToken(authHeader)) {
     await logSecurityEventFromRequest(request, SecurityEventType.CRON_AUTH_FAILURE, {
       action: "cron_authentication",
       success: false,
       metadata: {
-        hasAuthHeader: !!requestHeaders.get("authorization"),
-        path: request.nextUrl.pathname,
+        hasAuthHeader: !!authHeader,
+        path,
         ip: clientIp,
       },
     })
-    return false
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  const rateLimitMinute = await checkIpRateLimit(clientIp, CRON_RATE_LIMIT)
+  const rateLimitKey = `cron:${path}`
 
-  if (!rateLimitMinute.allowed) {
+  for (const [config, window] of [
+    [CRON_RATE_LIMIT, "1 minute"],
+    [CRON_DAILY_RATE_LIMIT, "24 hours"],
+  ] as const) {
+    const result = await checkIpRateLimit(rateLimitKey, config)
+    if (result.allowed) continue
+
     await logSecurityEventFromRequest(request, SecurityEventType.RATE_LIMIT_EXCEEDED, {
-      action: "cron_rate_limit_minute",
+      action: config === CRON_RATE_LIMIT ? "cron_rate_limit_minute" : "cron_rate_limit_daily",
       success: false,
-      metadata: {
-        ip: clientIp,
-        limit: CRON_RATE_LIMIT.maxRequests,
-        window: "1 minute",
-        resetTime: rateLimitMinute.resetTime,
-      },
+      metadata: { path, ip: clientIp, limit: config.maxRequests, window, resetTime: result.resetTime },
     })
-    return false
+    return createRateLimitError(result)
   }
 
-  const rateLimitDaily = await checkIpRateLimit(clientIp, CRON_DAILY_RATE_LIMIT)
-
-  if (!rateLimitDaily.allowed) {
-    await logSecurityEventFromRequest(request, SecurityEventType.RATE_LIMIT_EXCEEDED, {
-      action: "cron_rate_limit_daily",
-      success: false,
-      metadata: {
-        ip: clientIp,
-        limit: CRON_DAILY_RATE_LIMIT.maxRequests,
-        window: "24 hours",
-        resetTime: rateLimitDaily.resetTime,
-      },
-    })
-    return false
-  }
-
-  return true
+  return null
 }

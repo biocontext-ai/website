@@ -3,15 +3,20 @@ import { generateSlug } from "@/lib/utils"
 import { BlogPost } from "@prisma/client"
 import "server-only"
 
+export const BLOG_POST_MAX_BODY_BYTES = 2 * 1024 * 1024
+
 // Types for blog operations
 export type BlogPostWithAuthor = BlogPost & {
   author: {
     id: string
     name: string | null
-    email: string
     image: string | null
   }
 }
+
+const publicAuthorInclude = {
+  author: { select: { id: true, name: true, image: true } },
+} as const
 
 export type CreateBlogPostData = {
   title: string
@@ -86,16 +91,7 @@ export async function getBlogPosts(
   // Get posts with author info
   const posts = await prisma.blogPost.findMany({
     where,
-    include: {
-      author: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          image: true,
-        },
-      },
-    },
+    include: publicAuthorInclude,
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
     skip,
     take: limit,
@@ -123,16 +119,7 @@ export async function getBlogPostBySlug(slug: string, includeUnpublished = false
 
   return await prisma.blogPost.findUnique({
     where,
-    include: {
-      author: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          image: true,
-        },
-      },
-    },
+    include: publicAuthorInclude,
   })
 }
 
@@ -148,16 +135,7 @@ export async function getBlogPostById(id: string, includeUnpublished = false): P
 
   return await prisma.blogPost.findUnique({
     where,
-    include: {
-      author: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          image: true,
-        },
-      },
-    },
+    include: publicAuthorInclude,
   })
 }
 
@@ -263,27 +241,6 @@ export async function generateUniqueSlug(title: string, excludeId?: string): Pro
 }
 
 /**
- * Get recent blog posts for sidebar/recommendations
- */
-export async function getRecentBlogPosts(limit = 5): Promise<BlogPostWithAuthor[]> {
-  return await prisma.blogPost.findMany({
-    where: { published: true },
-    include: {
-      author: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          image: true,
-        },
-      },
-    },
-    orderBy: { publishedAt: "desc" },
-    take: limit,
-  })
-}
-
-/**
  * Get related blog posts based on keywords
  */
 export async function getRelatedBlogPosts(
@@ -303,16 +260,7 @@ export async function getRelatedBlogPosts(
         hasSome: keywords,
       },
     },
-    include: {
-      author: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          image: true,
-        },
-      },
-    },
+    include: publicAuthorInclude,
     orderBy: { publishedAt: "desc" },
     take: limit,
   })

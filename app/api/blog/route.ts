@@ -1,19 +1,20 @@
 import { auth } from "@/auth"
 import { createAuthHandler, isUserAdmin } from "@/lib/auth"
 import {
+  BLOG_POST_MAX_BODY_BYTES,
   createBlogPost,
   getBlogPosts,
   type BlogPostFilters,
   type CreateBlogPostData,
   type PaginationOptions,
 } from "@/lib/blog"
+import { revalidateBlog } from "@/lib/cache-tags"
 import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { getRequestContext, logger } from "@/lib/monitoring"
-import { revalidateTag } from "next/cache"
+import { readJson } from "@/lib/request-body"
 import { connection, NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 
-// Validation schema for blog post creation
 const createBlogPostSchema = z.object({
   title: z.string().min(1, "Title is required").max(200, "Title must be 200 characters or less"),
   excerpt: z.string().max(500, "Excerpt must be 500 characters or less").optional(),
@@ -24,41 +25,33 @@ const createBlogPostSchema = z.object({
   keywords: z.array(z.string()).optional().default([]),
 })
 
-// GET /api/blog - Fetch blog posts with pagination and filtering
+const listQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+  published: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional(),
+  authorId: z.string().max(100).optional(),
+  search: z.string().max(200).optional(),
+})
+
 export async function GET(request: NextRequest) {
   await connection()
   try {
-    const { searchParams } = new URL(request.url)
-
-    // Parse pagination parameters
-    const page = parseInt(searchParams.get("page") || "1", 10)
-    const limit = parseInt(searchParams.get("limit") || "10", 10)
-
-    // Parse filter parameters
-    const filters: BlogPostFilters = {}
-
-    const publishedParam = searchParams.get("published")
-    if (publishedParam !== null) {
-      filters.published = publishedParam === "true"
+    const query = listQuerySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams))
+    if (!query.success) {
+      return NextResponse.json({ error: "Invalid query parameters" }, { status: 400 })
     }
+    const { page, limit, published, authorId, search } = query.data
 
-    const authorId = searchParams.get("authorId")
-    if (authorId) {
-      filters.authorId = authorId
-    }
-
-    const search = searchParams.get("search")
-    if (search) {
-      filters.search = search
-    }
-
-    // Check if user is authenticated and admin for unpublished posts
     const session = await auth()
     const isAdmin = session?.user?.id ? await isUserAdmin(session.user.id) : false
 
-    // If not admin, only show published posts
-    if (!isAdmin && filters.published === undefined) {
-      filters.published = true
+    const filters: BlogPostFilters = {
+      published: isAdmin ? published : true,
+      authorId,
+      search,
     }
 
     const pagination: PaginationOptions = { page, limit }
@@ -71,17 +64,13 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/blog - Create a new blog post (Admin only)
 export const POST = createAuthHandler(async (request: NextRequest, user) => {
   const context = getRequestContext(request)
   logger.apiRequest("POST", "/api/blog", { ...context, userId: user.id })
 
   try {
-    // Parse and validate request body
-    const body = await request.json()
-    const validatedData = createBlogPostSchema.parse(body)
+    const validatedData = createBlogPostSchema.parse(await readJson(request, BLOG_POST_MAX_BODY_BYTES))
 
-    // Create blog post
     const blogPostData: CreateBlogPostData = {
       ...validatedData,
       authorId: user.id,
@@ -91,9 +80,7 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
 
     logger.info("Blog post created", { blogPostId: blogPost.id, userId: user.id })
 
-    // Invalidate blog caches
-    revalidateTag("blog:list", "max")
-    revalidateTag("blog:post", "max")
+    revalidateBlog({ immediate: true })
 
     return createSuccessResponse(
       {

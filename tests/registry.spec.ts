@@ -76,3 +76,17 @@ test.describe("Registry Page", () => {
     }
   })
 })
+
+test.describe("Registry server installation", () => {
+  test("offers one-click install links for VS Code and Grok Build", async ({ page }) => {
+    await page.goto("/registry/biocontext-ai/knowledgebase-mcp")
+
+    await page.getByRole("tab", { name: "VS Code & Copilot" }).click()
+    const vscodeLink = page.getByRole("link", { name: "Install in VS Code", exact: true })
+    await expect(vscodeLink).toHaveAttribute("href", /^https:\/\/vscode\.dev\/redirect\/mcp\/install\?name=/)
+
+    await page.getByRole("tab", { name: "Grok Build (Cursor)" }).click()
+    const grokLink = page.getByRole("link", { name: "Install in Grok Build" })
+    await expect(grokLink).toHaveAttribute("href", /^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=/)
+  })
+})

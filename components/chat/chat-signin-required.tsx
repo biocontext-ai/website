@@ -1,34 +1,44 @@
+import { EXAMPLE_PROMPTS } from "@/components/chat/chat-examples"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Lock, MessageCircle } from "lucide-react"
+import { LockIcon, SparklesIcon } from "lucide-react"
 import Link from "next/link"
 
 export default function ChatSignInRequired() {
   return (
-    <div className="flex pt-12 flex-col gap-6 max-w-md mx-auto">
+    <div className="mx-auto flex w-full max-w-lg flex-col gap-6 px-4 py-12">
       <Card>
         <CardHeader className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-            <Lock className="h-6 w-6 text-primary" />
+          <div className="bg-primary/10 mx-auto mb-4 flex size-12 items-center justify-center rounded-full">
+            <LockIcon className="text-primary size-6" aria-hidden="true" />
           </div>
-          <CardTitle className="text-xl">Sign in required</CardTitle>
+          <CardTitle className="text-xl" asChild>
+            <h1>Sign in to use BioContextAI Chat</h1>
+          </CardTitle>
           <CardDescription className="text-center">
-            To prevent spam and ensure the best experience, you need to sign in to access the chat feature.
+            The chat answers biomedical research questions with live data from databases such as STRING, Ensembl,
+            Reactome and UniProt. To use it, you need an account here and your own API key from Google, Anthropic,
+            OpenAI or Groq.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center gap-3 rounded-lg border p-3">
-            <MessageCircle className="h-5 w-5 text-muted-foreground" />
-            <div>
-              <p className="text-sm font-medium">BioContextAI Chat</p>
-              <p className="text-xs text-muted-foreground">
-                Get expert biomedical research assistance with access to specialized databases and tools
-              </p>
-            </div>
-          </div>
+        <CardContent className="space-y-5">
           <Button asChild className="w-full">
             <Link href="/signin?callbackUrl=/chat">Sign in to continue</Link>
           </Button>
+          <section aria-labelledby="chat-preview-heading" className="space-y-2">
+            <h2 id="chat-preview-heading" className="flex items-center gap-2 text-sm font-medium">
+              <SparklesIcon className="text-muted-foreground size-4" aria-hidden="true" />
+              Questions you can ask
+            </h2>
+            <ul className="space-y-2">
+              {EXAMPLE_PROMPTS.slice(0, 4).map(({ source, prompt }) => (
+                <li key={prompt} className="rounded-md border px-3 py-2 text-sm">
+                  <span className="text-muted-foreground block text-xs font-medium">{source}</span>
+                  {prompt}
+                </li>
+              ))}
+            </ul>
+          </section>
         </CardContent>
       </Card>
     </div>

@@ -1,12 +1,15 @@
-import { isCronRequest } from "@/lib/cron"
+import { CACHE_TAGS } from "@/lib/cache-tags"
+import { verifyCronRequest } from "@/lib/cron"
 import { env } from "@/lib/env"
 import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { fetchGitLabComReadme } from "@/lib/gitlab-com-readme"
+import { logger } from "@/lib/monitoring"
 import { prisma } from "@/lib/prisma"
 import { codeRepositoryHost, parseGitHubComRepoUrl, parseGitLabComProjectPath } from "@/lib/repo-code-host-url"
 import type { ReadmePayload } from "@/lib/repo-readme-cron"
 import { MCP_SERVER_REPO_README_CRON_WHERE, persistFetchedReadme, shouldUpdateReadme } from "@/lib/repo-readme-cron"
 import { Octokit } from "@octokit/rest"
+import { revalidateTag } from "next/cache"
 import { connection, NextRequest, NextResponse } from "next/server"
 
 const octokit = new Octokit({
@@ -17,11 +20,8 @@ export async function GET(request: NextRequest) {
   await connection()
 
   try {
-    if (!isCronRequest(request)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    console.log("Starting repository README update job...")
+    const cronRejection = await verifyCronRequest(request)
+    if (cronRejection) return cronRejection
 
     const mcpServers = await prisma.mcpServer.findMany({
       where: MCP_SERVER_REPO_README_CRON_WHERE,
@@ -29,8 +29,6 @@ export async function GET(request: NextRequest) {
         githubReadme: true,
       },
     })
-
-    console.log(`Found ${mcpServers.length} MCP servers with GitHub or GitLab.com repositories`)
 
     let updatedCount = 0
     let skippedCount = 0
@@ -47,7 +45,6 @@ export async function GET(request: NextRequest) {
       try {
         const existingReadme = server.githubReadme
         if (existingReadme && !shouldUpdateReadme(existingReadme.lastChecked)) {
-          console.log(`Skipping ${server.identifier} — updated recently`)
           skippedCount++
           continue
         }
@@ -56,12 +53,10 @@ export async function GET(request: NextRequest) {
         if (host === "github.com") {
           const githubParts = parseGitHubComRepoUrl(repoUrl)
           if (!githubParts) {
-            console.warn(`Could not parse GitHub URL for ${server.identifier}: ${repoUrl}`)
+            logger.warn(`Could not parse GitHub URL for ${server.identifier}: ${repoUrl}`)
             errorCount++
             continue
           }
-
-          console.log(`Fetching README for ${githubParts.owner}/${githubParts.repo}`)
 
           const { data: readmeData } = await octokit.rest.repos.getReadme({
             owner: githubParts.owner,
@@ -80,11 +75,6 @@ export async function GET(request: NextRequest) {
 
           const readmeBodyUpdated = await persistFetchedReadme(server.id, existingReadme, payload)
 
-          console.log(
-            readmeBodyUpdated
-              ? `Updated README for ${server.identifier} (${readmeData.size} bytes)`
-              : `README content unchanged for ${server.identifier}`,
-          )
           if (readmeBodyUpdated) updatedCount++
           else skippedCount++
 
@@ -95,16 +85,14 @@ export async function GET(request: NextRequest) {
         if (host === "gitlab.com") {
           const glPath = parseGitLabComProjectPath(repoUrl)
           if (!glPath) {
-            console.warn(`Could not parse GitLab.com URL for ${server.identifier}: ${repoUrl}`)
+            logger.warn(`Could not parse GitLab.com URL for ${server.identifier}: ${repoUrl}`)
             errorCount++
             continue
           }
 
-          console.log(`Fetching README for GitLab.com project ${glPath}`)
-
           const readmeData = await fetchGitLabComReadme(repoUrl, gitlabToken)
           if (!readmeData) {
-            console.warn(`README not found or inaccessible: ${repoUrl}`)
+            logger.warn(`README not found or inaccessible: ${repoUrl}`)
             errorCount++
             continue
           }
@@ -118,11 +106,6 @@ export async function GET(request: NextRequest) {
 
           const readmeBodyUpdated = await persistFetchedReadme(server.id, existingReadme, payload)
 
-          console.log(
-            readmeBodyUpdated
-              ? `Updated README for ${server.identifier} (${readmeData.size} bytes)`
-              : `README content unchanged for ${server.identifier}`,
-          )
           if (readmeBodyUpdated) updatedCount++
           else skippedCount++
 
@@ -130,18 +113,18 @@ export async function GET(request: NextRequest) {
           continue
         }
       } catch (error: unknown) {
-        console.error(`Error updating README for ${server.identifier}:`, error)
+        logger.error(`Error updating README for ${server.identifier}`, error instanceof Error ? error : undefined)
 
         const err = error as { status?: number; response?: { headers?: Record<string, string> } }
         if (err.status === 403 && err.response?.headers?.["x-ratelimit-remaining"] === "0") {
           const resetTime = err.response.headers["x-ratelimit-reset"]
           const resetDate = new Date(parseInt(resetTime ?? "0", 10) * 1000)
-          console.log(`Rate limit exceeded. Resets at: ${resetDate.toISOString()}`)
+          logger.warn("GitHub rate limit exceeded", { resetAt: resetDate.toISOString() })
           break
         }
 
         if (err.status === 404) {
-          console.warn(`README not found or repository private: ${server.codeRepository}`)
+          logger.warn(`README not found or repository private: ${server.codeRepository}`)
         }
 
         errorCount++
@@ -156,7 +139,11 @@ export async function GET(request: NextRequest) {
       timestamp: new Date().toISOString(),
     }
 
-    console.log("Repository README update job completed:", summary)
+    logger.info("Repository README update job completed", summary)
+
+    if (updatedCount > 0) {
+      revalidateTag(CACHE_TAGS.registryServer, "max")
+    }
 
     return createSuccessResponse({
       success: true,

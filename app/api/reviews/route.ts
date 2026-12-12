@@ -1,20 +1,20 @@
 import { createAuthHandler } from "@/lib/auth"
+import { revalidateRegistry } from "@/lib/cache-tags"
 import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { getRequestContext, logger } from "@/lib/monitoring"
 import { checkUserRateLimit, createRateLimitError, RATE_LIMITS } from "@/lib/rate-limiting"
 import { addReview, deleteReview, hasUserReviewed, updateReview } from "@/lib/registry"
-import { revalidateTag } from "next/cache"
+import { readJson } from "@/lib/request-body"
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 
-// Validation schema for review submissions
 const reviewSchema = z.object({
   name: z.string().min(1, "Review title is required").max(100, "Review title must be 100 characters or less"),
   reviewBody: z
     .string()
     .min(10, "Review must be at least 10 characters")
     .max(2000, "Review must be 2000 characters or less"),
-  isHelpful: z.boolean(), // True for thumbs up, false for thumbs down
+  isHelpful: z.boolean(),
   mcpServerId: z.string().min(1, "MCP Server ID is required"),
 })
 
@@ -23,25 +23,20 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
   logger.apiRequest("POST", "/api/reviews", { ...context, userId: user.id })
 
   try {
-    // Check rate limit
     const rateLimitResult = await checkUserRateLimit(user.id, RATE_LIMITS.REVIEWS)
     if (!rateLimitResult.allowed) {
       logger.warn("Review rate limit exceeded", { userId: user.id, ...rateLimitResult })
       return createRateLimitError(rateLimitResult)
     }
 
-    // Parse and validate request body
-    const body = await request.json()
-    const validatedData = reviewSchema.parse(body)
+    const validatedData = reviewSchema.parse(await readJson(request))
 
-    // Check if user has already reviewed this server
     const existingReview = await hasUserReviewed(user.id, validatedData.mcpServerId)
 
     let review
     let isUpdate = false
 
     if (existingReview) {
-      // Update existing review
       review = await updateReview(existingReview.id, {
         name: validatedData.name,
         reviewBody: validatedData.reviewBody,
@@ -50,7 +45,6 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
       isUpdate = true
       logger.info("Review updated", { reviewId: review.id, userId: user.id })
     } else {
-      // Create new review
       review = await addReview({
         ...validatedData,
         authorId: user.id,
@@ -58,10 +52,7 @@ export const POST = createAuthHandler(async (request: NextRequest, user) => {
       logger.info("Review created", { reviewId: review.id, userId: user.id })
     }
 
-    // Invalidate registry caches when reviews change
-    revalidateTag("registry:list", "max")
-    revalidateTag("registry:server", "max")
-    revalidateTag("registry:metrics", "max")
+    if (existingReview?.isApproved) revalidateRegistry({ immediate: true })
 
     return createSuccessResponse(
       {
@@ -89,7 +80,6 @@ export const DELETE = createAuthHandler(async (request: NextRequest, user) => {
   logger.apiRequest("DELETE", "/api/reviews", { ...context, userId: user.id })
 
   try {
-    // Get review ID from query parameters
     const { searchParams } = new URL(request.url)
     const reviewId = searchParams.get("id")
 
@@ -97,14 +87,10 @@ export const DELETE = createAuthHandler(async (request: NextRequest, user) => {
       return NextResponse.json({ error: "Review ID is required" }, { status: 400 })
     }
 
-    // Delete the review
     await deleteReview(reviewId, user.id)
     logger.info("Review deleted", { reviewId, userId: user.id })
 
-    // Invalidate registry caches when reviews change
-    revalidateTag("registry:list", "max")
-    revalidateTag("registry:server", "max")
-    revalidateTag("registry:metrics", "max")
+    revalidateRegistry({ immediate: true })
 
     return createSuccessResponse({
       message: "Review deleted successfully",

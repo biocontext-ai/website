@@ -1,5 +1,6 @@
 import "server-only"
 
+import { logger } from "@/lib/monitoring"
 import { prisma } from "@/lib/prisma"
 import type { LanguageModelUsage } from "ai"
 
@@ -7,121 +8,76 @@ interface ToolCallInfo {
   toolName: string
 }
 
-/**
- * Extract tool calls from AI SDK steps
- * Tool names come directly from the MCP servers
- */
-function extractToolCallsFromSteps(steps: any[]): ToolCallInfo[] {
-  const toolCallsMap = new Map<string, ToolCallInfo>()
-
-  for (const step of steps) {
-    // Check if step has toolCalls property
-    if (step.toolCalls && Array.isArray(step.toolCalls)) {
-      for (const toolCall of step.toolCalls) {
-        if (toolCall.toolName) {
-          const key = `${toolCall.toolCallId || ""}_${toolCall.toolName}`
-          if (!toolCallsMap.has(key)) {
-            toolCallsMap.set(key, {
-              toolName: toolCall.toolName,
-            })
-          }
-        }
-      }
-    }
-
-    // Also check response.messages for tool call parts
-    if (step.response?.messages && Array.isArray(step.response.messages)) {
-      for (const message of step.response.messages) {
-        if (message.role === "assistant" && message.content && Array.isArray(message.content)) {
-          for (const part of message.content) {
-            if (part.type === "tool-call" && part.toolName) {
-              const key = `${part.toolCallId || ""}_${part.toolName}`
-              if (!toolCallsMap.has(key)) {
-                toolCallsMap.set(key, {
-                  toolName: part.toolName,
-                })
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return Array.from(toolCallsMap.values())
+interface LoggedStep {
+  toolCalls: ReadonlyArray<{ toolCallId: string; toolName: string }>
 }
 
-/**
- * Match tool calls to MCP server IDs by looking up URLs in the database
- */
+function extractToolCallsFromSteps(steps: readonly LoggedStep[]): ToolCallInfo[] {
+  const toolCalls = new Map<string, ToolCallInfo>()
+  for (const toolCall of steps.flatMap((step) => step.toolCalls)) {
+    toolCalls.set(`${toolCall.toolCallId}_${toolCall.toolName}`, { toolName: toolCall.toolName })
+  }
+  return [...toolCalls.values()]
+}
+
+export interface McpToolSource {
+  serverUrl: string
+  toolName: string
+}
+
 async function matchToolCallsToServerIds(
   toolCalls: ToolCallInfo[],
-  toolToServerUrl: Map<string, string>,
+  toolSources: Map<string, McpToolSource>,
 ): Promise<Array<{ toolName: string; mcpServerId: string | null }>> {
-  const result: Array<{ toolName: string; mcpServerId: string | null }> = []
+  const serverUrls = [...new Set(toolCalls.flatMap((toolCall) => toolSources.get(toolCall.toolName)?.serverUrl ?? []))]
 
-  for (const toolCall of toolCalls) {
-    let mcpServerId: string | null = null
+  const servers =
+    serverUrls.length > 0
+      ? await prisma.mcpServer.findMany({
+          where: { url: { in: serverUrls } },
+          select: { id: true, url: true },
+        })
+      : []
+  const serverIdByUrl = new Map(servers.map((server) => [server.url, server.id]))
 
-    const serverUrl = toolToServerUrl.get(toolCall.toolName)
-
-    if (serverUrl) {
-      const mcpServer = await prisma.mcpServer.findFirst({
-        where: { url: serverUrl },
-        select: { id: true },
-      })
-
-      if (mcpServer) {
-        mcpServerId = mcpServer.id
-      }
+  return toolCalls.map((toolCall) => {
+    const source = toolSources.get(toolCall.toolName)
+    return {
+      toolName: source?.toolName ?? toolCall.toolName,
+      mcpServerId: source ? (serverIdByUrl.get(source.serverUrl) ?? null) : null,
     }
-
-    result.push({
-      toolName: toolCall.toolName,
-      mcpServerId,
-    })
-  }
-
-  return result
+  })
 }
 
 /**
- * Log chat message usage and tool calls to the database
- * This function respects privacy by only logging metadata (usage stats and tool names)
- * without storing message content, inputs, or outputs
+ * Stores token usage and the names of the tools that were called. Message text, tool inputs and tool outputs are
+ * never stored.
  */
 export async function logChatMessage(
-  userId: string | undefined,
-  steps: any[],
+  userId: string,
+  steps: readonly LoggedStep[],
   usage: LanguageModelUsage,
-  toolToServerUrl: Map<string, string>,
-  modelName?: string,
+  toolSources: Map<string, McpToolSource>,
+  modelName: string,
 ): Promise<void> {
   try {
     const toolCalls = extractToolCallsFromSteps(steps)
-    const toolCallsWithServerIds = await matchToolCallsToServerIds(toolCalls, toolToServerUrl)
+    const toolCallsWithServerIds = await matchToolCallsToServerIds(toolCalls, toolSources)
 
-    const chatMessage = await prisma.chatMessage.create({
+    await prisma.chatMessage.create({
       data: {
-        userId: userId || null,
-        modelName: modelName || null,
+        userId,
+        modelName,
         inputTokens: usage.inputTokens || 0,
         totalTokens: usage.totalTokens || 0,
         reasoningTokens: usage.outputTokenDetails?.reasoningTokens || 0,
         cachedInputTokens: usage.inputTokenDetails?.cacheReadTokens || 0,
+        ...(toolCallsWithServerIds.length > 0 && {
+          toolsCalls: { createMany: { data: toolCallsWithServerIds } },
+        }),
       },
     })
-
-    if (toolCallsWithServerIds.length > 0) {
-      await prisma.chatMessageToolCalls.createMany({
-        data: toolCallsWithServerIds.map((tc) => ({
-          chatMessageId: chatMessage.id,
-          toolName: tc.toolName,
-          mcpServerId: tc.mcpServerId,
-        })),
-      })
-    }
   } catch (error) {
-    console.error("Failed to log chat message:", error)
+    logger.error("Failed to log chat message", error instanceof Error ? error : undefined)
   }
 }

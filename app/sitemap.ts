@@ -1,10 +1,20 @@
 import { getBlogPosts } from "@/lib/blog"
 import { getAllMCPServers } from "@/lib/registry"
 import { MetadataRoute } from "next"
+import { cacheLife } from "next/cache"
+import { connection } from "next/server"
 
 const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://biocontext.ai"
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await connection()
+  return buildSitemap()
+}
+
+async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
+  "use cache"
+  cacheLife("hours")
+
   // Static routes
   const staticRoutes: MetadataRoute.Sitemap = [
     {

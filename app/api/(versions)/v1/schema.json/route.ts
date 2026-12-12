@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server"
 import { readFile } from "fs/promises"
+import { NextResponse } from "next/server"
 import { join } from "path"
 import yaml from "yaml"
 
@@ -31,7 +31,7 @@ export async function GET() {
       {
         error: "Failed to load API schema",
       },
-      { status: 500 }
+      { status: 500 },
     )
   }
 }

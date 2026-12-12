@@ -9,7 +9,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 export const metadata: Metadata = {
-  title: "Team | BioContextAI",
+  title: "Team",
   description:
     "Meet the BioContextAI team: maintainers, contributors, and advisory committee members driving the development of biomedical MCP servers and research tools.",
   keywords: [
@@ -107,9 +107,9 @@ const members = [
 function getIconComponent(iconType: string) {
   switch (iconType) {
     case "github":
-      return <GitHub className="w-4 h-4" />
+      return <GitHub className="h-4 w-4" />
     case "bluesky":
-      return <Bluesky className="w-4 h-4" />
+      return <Bluesky className="h-4 w-4" />
     default:
       return <ExternalLink className="h-4 w-4" />
   }
@@ -117,30 +117,30 @@ function getIconComponent(iconType: string) {
 
 export default function TeamPage() {
   return (
-    <div className="py-12 px-6">
+    <div className="pb-4">
       {/* Header Section */}
-      <div className="text-center mb-16">
-        <h1 className="text-4xl font-bold tracking-tight mb-4">
+      <div className="mb-10 max-w-3xl">
+        <h1 className="mb-3 text-3xl font-bold tracking-tight">
           Meet the <span className="text-primary">BioContextAI</span> Team
         </h1>
-        <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
+        <p className="text-muted-foreground text-lg leading-relaxed">
           We are an interdisciplinary and multi-institute team of individuals looking to improve the next generation of
           agentic systems for biomedical research.
         </p>
       </div>
 
       {/* Team Members Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
         {members.map((member, index) => (
           <Card
             key={index}
-            className="group hover:shadow-lg transition-all duration-300 border-border/50 hover:border-primary/50"
+            className="group border-border/50 hover:border-primary/50 transition-all duration-300 hover:shadow-lg"
           >
-            <CardHeader className="text-center pb-4">
-              <div className="flex justify-center mb-4">
-                <Avatar className="h-24 w-24 ring-4 ring-background shadow-lg group-hover:ring-primary/20 transition-all duration-300">
+            <CardHeader className="pb-4 text-center">
+              <div className="mb-4 flex justify-center">
+                <Avatar className="ring-background group-hover:ring-primary/20 h-24 w-24 shadow-lg ring-4 transition-all duration-300">
                   <AvatarImage src={member.avatar} alt={member.name} className="object-cover" />
-                  <AvatarFallback className="text-lg font-semibold bg-gradient-to-br from-primary/20 to-secondary/20">
+                  <AvatarFallback className="from-primary/20 to-secondary/20 bg-linear-to-br text-lg font-semibold">
                     {member.name
                       .split(" ")
                       .map((n) => n[0])
@@ -148,7 +148,9 @@ export default function TeamPage() {
                   </AvatarFallback>
                 </Avatar>
               </div>
-              <CardTitle className="text-xl font-bold">{member.name}</CardTitle>
+              <CardTitle className="text-xl font-bold" asChild>
+                <h2>{member.name}</h2>
+              </CardTitle>
               <CardDescription className="text-sm">
                 <Badge variant="secondary" className="mt-2">
                   {member.title}
@@ -157,7 +159,7 @@ export default function TeamPage() {
             </CardHeader>
 
             <CardContent className="text-center">
-              <p className="text-sm text-muted-foreground mb-6 leading-relaxed">{member.bio}</p>
+              <p className="text-muted-foreground mb-6 text-sm leading-relaxed">{member.bio}</p>
 
               {/* Social Links */}
               <div className="flex justify-center gap-2">
@@ -186,19 +188,17 @@ export default function TeamPage() {
         ))}
       </div>
 
-      {/* Call to Action Section */}
-      <div className="mt-20 text-center bg-gradient-to-r from-primary/5 to-secondary/5 rounded-lg p-8 border border-border/50">
-        <h2 className="text-2xl font-bold mb-4">Join Our Mission</h2>
-        <p className="text-muted-foreground mb-6 max-w-2xl mx-auto">
-          Interested in contributing to BioContextAI? We&apos;re always looking for passionate researchers, developers,
-          and domain experts to join our community.
+      <div className="from-primary/5 to-secondary/5 border-border/50 mt-12 rounded-lg border bg-linear-to-r p-8 text-center">
+        <h2 className="mb-4 text-2xl font-bold">Contribute to BioContextAI</h2>
+        <p className="text-muted-foreground mx-auto mb-6 max-w-2xl">
+          You can add your MCP server to the registry, improve the website or help with governance.
         </p>
-        <div className="flex flex-col sm:flex-row gap-4 justify-center">
+        <div className="flex flex-col justify-center gap-4 sm:flex-row">
           <Button asChild size="lg">
-            <Link href="/docs/community/governance">Start Contributing</Link>
+            <Link href="/docs/community/governance">Read the governance page</Link>
           </Button>
           <Button variant="outline" size="lg" asChild>
-            <Link href="/registry">Explore Registry</Link>
+            <Link href="/registry">Browse the registry</Link>
           </Button>
         </div>
       </div>

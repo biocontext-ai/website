@@ -7,47 +7,28 @@ generator client {
 }
 
 model User {
-  id              String          @id @default(cuid())
+  id              String        @id @default(cuid())
   name            String?
-  email           String          @unique
-  emailVerified   DateTime?
+  email           String        @unique
+  emailVerified   Boolean       @default(false)
   image           String?
-  role            UserRole        @default(USER)
-  status          UserStatus      @default(ACTIVE)
+  role            UserRole      @default(USER)
+  status          UserStatus    @default(ACTIVE)
   accounts        Account[]
   sessions        Session[]
-  // Optional for WebAuthn support
-  Authenticator   Authenticator[]
   // Reviews authored by this user
   reviews         Review[]
   // Reviews approved by this user (admin only)
-  approvedReviews Review[]        @relation("ReviewApprovals")
+  approvedReviews Review[]      @relation("ReviewApprovals")
   // Collections owned by this user
   collections     Collection[]
   // Blog posts authored by this user
   blogPosts       BlogPost[]
-  // Chat rate limiting
-  chatRateLimit   ChatRateLimit?
+  rateLimits      RateLimit[]
+  chatMessages    ChatMessage[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-}
-
-// Chat Rate Limiting model (legacy - will be migrated to RateLimit)
-model ChatRateLimit {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  requestCount    Int      @default(0)
-  windowStartTime DateTime @default(now())
-  lastRequestTime DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([userId])
-  @@index([windowStartTime])
 }
 
 // Generic Rate Limiting model for all resources
@@ -55,10 +36,12 @@ model RateLimit {
   id              String   @id @default(cuid())
   userId          String? // Null for IP-based limiting
   ipAddress       String? // For unauthenticated users
-  resourceType    String // e.g., "reviews", "collections", "reports", "chat"
+  resourceType    String // e.g., "reviews", "collections", "reports"
   requestCount    Int      @default(0)
   windowStartTime DateTime @default(now())
   lastRequestTime DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -66,64 +49,56 @@ model RateLimit {
   // Composite unique constraint: one rate limit per user+resource or ip+resource
   @@unique([userId, resourceType])
   @@unique([ipAddress, resourceType])
-  @@index([userId, resourceType])
-  @@index([ipAddress, resourceType])
   @@index([windowStartTime])
 }
 
 model Account {
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String?
-  access_token      String?
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String?
-  session_state     String?
+  id                    String    @id @default(cuid())
+  userId                String
+  providerId            String
+  accountId             String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@id([provider, providerAccountId])
+  @@unique([providerId, accountId])
+  @@index([userId])
 }
 
 model Session {
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
-model VerificationToken {
+model Verification {
+  id         String   @id @default(cuid())
   identifier String
-  token      String
-  expires    DateTime
+  value      String
+  expiresAt  DateTime
 
-  @@id([identifier, token])
-}
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-// Optional for WebAuthn support
-model Authenticator {
-  credentialID         String  @unique
-  userId               String
-  providerAccountId    String
-  credentialPublicKey  String
-  counter              Int
-  credentialDeviceType String
-  credentialBackedUp   Boolean
-  transports           String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([userId, credentialID])
+  @@index([identifier])
 }
 
 // MCP Server Registry Models
@@ -159,15 +134,63 @@ model McpServer {
   collectionItems      CollectionItem[]
   tokenCount           Int?
 
+  // Official MCP Registry (registry.modelcontextprotocol.io) sync
+  registryName     String?            @unique // name in the official MCP Registry, set only when matched
+  remoteTransport  String? // streamable-http or sse, taken from the matched upstream remote
+  contentHash      String? // sha256 of the imported registry data, used to skip unchanged servers
+  contentUpdatedAt DateTime? // last time the imported content actually changed
+  upstream         McpServerUpstream?
+
   createdAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
   ChatMessageToolCalls ChatMessageToolCalls[]
 
   // Add indexes for performance
-  @@index([identifier])
   @@index([name])
   @@index([applicationCategory])
   @@index([datePublished])
+  @@index([url])
+}
+
+// Match between one of our servers and its entry in the official MCP Registry
+model McpServerUpstream {
+  id                String    @id @default(cuid())
+  mcpServerId       String    @unique
+  officialName      String? // null while no candidate or several equally good candidates exist
+  version           String?
+  status            String? // active, deprecated or deleted
+  statusMessage     String?
+  publishedAt       DateTime?
+  upstreamUpdatedAt DateTime?
+  matchedBy         String[]  @default([]) // repository, remote and/or package
+  candidates        Json      @default("[]")
+  matchedAt         DateTime?
+  lastSeenAt        DateTime?
+
+  mcpServer McpServer @relation(fields: [mcpServerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([officialName])
+  @@index([status])
+}
+
+// Checkpoint and resume state of the official MCP Registry sync
+model RegistrySyncState {
+  id             String    @id
+  mode           String? // full or incremental while a run is in progress
+  cursor         String? // upstream cursor to resume the run in progress
+  runStartedAt   DateTime?
+  checkpoint     DateTime? // updated_since for the next incremental run
+  lastFullSyncAt DateTime?
+  lastSuccessAt  DateTime?
+  lockedUntil    DateTime?
+  lastError      String?
+  stats          Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model McpServerReport {
@@ -180,6 +203,8 @@ model McpServerReport {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([mcpServerId, createdAt])
 }
 
 model McpServerAdditionalType {
@@ -261,8 +286,6 @@ model GitHubStars {
   updatedAt DateTime @updatedAt
 
   @@unique([mcpServerId]) // Only one star record per server
-  // Add indexes for performance
-  @@index([mcpServerId])
   @@index([lastChecked])
 }
 
@@ -283,8 +306,6 @@ model GitHubReadme {
   updatedAt DateTime @updatedAt
 
   @@unique([mcpServerId]) // Only one README record per server
-  // Add indexes for performance
-  @@index([mcpServerId])
   @@index([lastChecked])
 }
 
@@ -330,7 +351,6 @@ model Collection {
 
   // Indexes for performance
   @@index([ownerId])
-  @@index([slug])
   @@index([isPublic])
   @@index([name])
 }
@@ -350,7 +370,6 @@ model CollectionItem {
 
   // Prevent duplicate items in same collection
   @@unique([collectionId, mcpServerId])
-  @@index([collectionId])
   @@index([mcpServerId])
   @@index([addedAt])
 }
@@ -365,8 +384,13 @@ model ChatMessage {
   cachedInputTokens Int                    @default(0)
   toolsCalls        ChatMessageToolCalls[]
 
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([createdAt])
 }
 
 model ChatMessageToolCalls {
@@ -382,6 +406,7 @@ model ChatMessageToolCalls {
   updatedAt DateTime @updatedAt
 
   @@index([chatMessageId])
+  @@index([createdAt])
 }
 
 // Application Category enum
@@ -626,7 +651,6 @@ model BlogPost {
   updatedAt DateTime @updatedAt
 
   // Indexes for performance
-  @@index([slug])
   @@index([published])
   @@index([publishedAt])
   @@index([authorId])

@@ -3,12 +3,12 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { useToast } from "@/hooks/use-toast"
 import { type ReviewWithAuthor } from "@/lib/registry"
 import { hasErrorProperty } from "@/types/api"
 import { ThumbsDown, ThumbsUp, Trash2, User } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { toast } from "sonner"
 
 interface ReviewsListProps {
   reviews: ReviewWithAuthor[]
@@ -28,12 +28,12 @@ const renderVote = (isHelpful: boolean) => {
     <div className="flex items-center space-x-1">
       {isHelpful ? (
         <>
-          <ThumbsUp className="w-4 h-4 text-green-500" />
+          <ThumbsUp className="h-4 w-4 text-green-500" />
           <span className="text-sm font-medium text-green-700 dark:text-green-300">Helpful</span>
         </>
       ) : (
         <>
-          <ThumbsDown className="w-4 h-4 text-red-500" />
+          <ThumbsDown className="h-4 w-4 text-red-500" />
           <span className="text-sm font-medium text-red-700 dark:text-red-300">Not helpful</span>
         </>
       )}
@@ -43,7 +43,6 @@ const renderVote = (isHelpful: boolean) => {
 
 export default function ReviewsList({ reviews, currentUserId }: ReviewsListProps) {
   const [deletingReviews, setDeletingReviews] = useState<Set<string>>(new Set())
-  const { toast } = useToast()
   const router = useRouter()
 
   const handleDeleteReview = async (reviewId: string) => {
@@ -64,19 +63,12 @@ export default function ReviewsList({ reviews, currentUserId }: ReviewsListProps
         throw new Error(errorMessage)
       }
 
-      toast({
-        title: "Review deleted successfully",
-        description: "Your review has been removed.",
-      })
+      toast.success("Review deleted")
 
       router.refresh()
     } catch (error) {
       console.error("Error deleting review:", error)
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to delete review. Please try again.",
-        variant: "destructive",
-      })
+      toast.error("Could not delete your review", { description: error instanceof Error ? error.message : undefined })
     } finally {
       setDeletingReviews((prev) => {
         const newSet = new Set(prev)
@@ -88,7 +80,7 @@ export default function ReviewsList({ reviews, currentUserId }: ReviewsListProps
 
   if (reviews.length === 0) {
     return (
-      <div className="text-center py-8">
+      <div className="py-8 text-center">
         <p className="text-muted-foreground">No reviews yet. Be the first to share your experience!</p>
       </div>
     )
@@ -101,10 +93,10 @@ export default function ReviewsList({ reviews, currentUserId }: ReviewsListProps
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between">
               <div className="flex items-center space-x-3">
-                <Avatar className="w-10 h-10">
+                <Avatar className="h-10 w-10">
                   <AvatarImage src={review.author.image || undefined} alt={review.author.name || "User"} />
                   <AvatarFallback>
-                    {review.author.name ? review.author.name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
+                    {review.author.name ? review.author.name.charAt(0).toUpperCase() : <User className="h-4 w-4" />}
                   </AvatarFallback>
                 </Avatar>
                 <div>
@@ -121,14 +113,14 @@ export default function ReviewsList({ reviews, currentUserId }: ReviewsListProps
                     size="sm"
                     onClick={() => handleDeleteReview(review.id)}
                     disabled={deletingReviews.has(review.id)}
-                    className="text-destructive hover:text-destructive h-8 w-8 p-0"
+                    className="text-destructive-text hover:text-destructive-text h-8 w-8 p-0"
                     title="Delete review"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 )}
                 <time
-                  className="text-sm text-muted-foreground"
+                  className="text-muted-foreground text-sm"
                   dateTime={review.datePublished.toISOString()}
                   itemProp="datePublished"
                   content={review.datePublished.toISOString()}
@@ -139,7 +131,7 @@ export default function ReviewsList({ reviews, currentUserId }: ReviewsListProps
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <h4 className="font-semibold text-lg" itemProp="name">
+            <h4 className="text-lg font-semibold" itemProp="name">
               {review.name}
             </h4>
             <p className="text-muted-foreground leading-relaxed" itemProp="reviewBody">

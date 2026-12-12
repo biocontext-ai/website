@@ -1,6 +1,6 @@
 "use client"
 
-import { Badge } from "@/components/ui/badge"
+import KeywordInput from "@/components/collections/keyword-input"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -15,10 +15,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { useSession } from "@/lib/auth-client"
 import { CollectionWithItems, CollectionWithOwner } from "@/lib/collections"
 import { hasCollectionProperty, hasErrorProperty } from "@/types/api"
-import { Trash2, X } from "lucide-react"
-import { useSession } from "next-auth/react"
+import { Trash2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -35,7 +35,6 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
   const [description, setDescription] = useState(collection.description || "")
   const [isPublic, setIsPublic] = useState(collection.isPublic)
   const [keywords, setKeywords] = useState<string[]>(collection.keywords || [])
-  const [keywordInput, setKeywordInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
@@ -49,25 +48,6 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
     setIsPublic(collection.isPublic)
     setKeywords(collection.keywords || [])
   }, [collection])
-
-  const handleAddKeyword = () => {
-    const trimmedKeyword = keywordInput.trim()
-    if (trimmedKeyword && !keywords.includes(trimmedKeyword) && keywords.length < 10) {
-      setKeywords([...keywords, trimmedKeyword])
-      setKeywordInput("")
-    }
-  }
-
-  const handleRemoveKeyword = (keywordToRemove: string) => {
-    setKeywords(keywords.filter((k) => k !== keywordToRemove))
-  }
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      e.preventDefault()
-      handleAddKeyword()
-    }
-  }
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -92,7 +72,7 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
         },
         body: JSON.stringify({
           name: name.trim(),
-          description: description.trim() || undefined,
+          description: description.trim() || null,
           keywords,
           isPublic,
         }),
@@ -112,7 +92,7 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
 
       const { collection: updatedCollection } = responseData
 
-      toast.success("Collection updated successfully!")
+      toast.success("Collection saved")
       setOpen(false)
 
       // Call the update callback
@@ -159,7 +139,7 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
         throw new Error(errorMessage)
       }
 
-      toast.success("Collection deleted successfully!")
+      toast.success("Collection deleted")
       setOpen(false)
 
       // Redirect to collections page
@@ -206,43 +186,7 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
             />
           </div>
 
-          <div className="space-y-3">
-            <Label>Keywords (optional)</Label>
-            <div className="flex gap-2">
-              <Input
-                value={keywordInput}
-                onChange={(e) => setKeywordInput(e.target.value)}
-                onKeyPress={handleKeyPress}
-                placeholder="Add a keyword"
-                maxLength={30}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleAddKeyword}
-                disabled={!keywordInput.trim() || keywords.length >= 10}
-              >
-                Add
-              </Button>
-            </div>
-
-            {keywords.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {keywords.map((keyword) => (
-                  <Badge key={keyword} variant="secondary" className="gap-1">
-                    {keyword}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveKeyword(keyword)}
-                      className="hover:text-destructive"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
+          <KeywordInput keywords={keywords} onChange={setKeywords} />
 
           <div className="flex items-center space-x-2">
             <Switch id="public" checked={isPublic} onCheckedChange={setIsPublic} />
@@ -251,8 +195,8 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
             </Label>
           </div>
 
-          <DialogFooter className="flex-col sm:flex-row gap-2">
-            <div className="flex gap-2 w-full sm:w-auto">
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <div className="flex w-full gap-2 sm:w-auto">
               {!collection.isDefault && (
                 <Button
                   type="button"
@@ -268,7 +212,7 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
               )}
             </div>
 
-            <div className="flex gap-2 w-full sm:w-auto sm:ml-auto">
+            <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading}>
                 Cancel
               </Button>
@@ -281,13 +225,13 @@ export default function EditCollectionDialog({ children, collection, onUpdate }:
 
         {/* Delete Confirmation Dialog */}
         {showDeleteConfirm && (
-          <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center">
-            <div className="bg-background border rounded-lg p-6 max-w-sm mx-4">
-              <h3 className="text-lg font-semibold mb-2">Delete Collection</h3>
+          <div className="bg-background/80 absolute inset-0 flex items-center justify-center backdrop-blur-xs">
+            <div className="bg-background mx-4 max-w-sm rounded-lg border p-6">
+              <h3 className="mb-2 text-lg font-semibold">Delete Collection</h3>
               <p className="text-muted-foreground mb-4">
                 Are you sure you want to delete &quot;{collection.name}&quot;? This action cannot be undone.
               </p>
-              <div className="flex gap-2 justify-end">
+              <div className="flex justify-end gap-2">
                 <Button variant="outline" size="sm" onClick={() => setShowDeleteConfirm(false)} disabled={isLoading}>
                   Cancel
                 </Button>

@@ -3,26 +3,25 @@ import { deleteCollection, updateCollection } from "@/lib/collections"
 import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { logger } from "@/lib/monitoring"
 import { prisma } from "@/lib/prisma"
+import { readJson } from "@/lib/request-body"
 import { logSecurityEventFromRequest, SecurityEventType } from "@/lib/security-events"
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 
-// Enhanced collection validation schema (same as in route.ts)
 const collectionUpdateSchema = z.object({
   name: z
     .string()
     .min(1, "Collection name is required")
     .max(100, "Collection name too long")
     .trim()
-    .regex(
-      /^[a-zA-Z0-9\s\-_]+$/,
-      "Collection name can only contain letters, numbers, spaces, hyphens, and underscores",
-    ),
+    .regex(/^[a-zA-Z0-9\s\-_]+$/, "Collection name can only contain letters, numbers, spaces, hyphens, and underscores")
+    .optional(),
   description: z
     .string()
     .max(500, "Description too long")
+    .nullable()
     .optional()
-    .transform((val) => val?.trim()),
+    .transform((val) => (val === undefined ? undefined : val?.trim() || null)),
   keywords: z
     .array(
       z
@@ -32,22 +31,17 @@ const collectionUpdateSchema = z.object({
         .regex(/^[a-zA-Z0-9\s\-_]+$/, "Invalid keyword format"),
     )
     .max(20, "Maximum 20 keywords allowed")
-    .optional()
-    .default([]),
-  isPublic: z.boolean().optional().default(false),
+    .optional(),
+  isPublic: z.boolean().optional(),
 })
 
-// Update collection
 export const PUT = createAuthHandler(
   async (request: NextRequest, user, { params }: { params: Promise<{ id: string }> }) => {
     logger.apiRequest("PUT", "/api/collections/[id]")
 
     try {
       const { id } = await params
-      const body = await request.json()
-
-      // Validate with enhanced schema
-      const validatedData = collectionUpdateSchema.parse(body)
+      const validatedData = collectionUpdateSchema.parse(await readJson(request))
 
       // SECURITY: Verify ownership before update to prevent IDOR
       const existingCollection = await prisma.collection.findUnique({
@@ -90,7 +84,6 @@ export const PUT = createAuthHandler(
   },
 )
 
-// Delete collection
 export const DELETE = createAuthHandler(
   async (request: NextRequest, user, { params }: { params: Promise<{ id: string }> }) => {
     logger.apiRequest("DELETE", "/api/collections/[id]")

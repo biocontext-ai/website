@@ -1,80 +1,131 @@
 import CodeBlock from "@/components/code-block"
 
 export const metadata = {
-  title: "Add BioContextAI to Chatbots | Documentation",
+  title: "Add BioContextAI to Chatbots",
   description:
-    "Integrate BioContextAI Knowledgebase MCP with Claude Desktop and other chatbots. Enable AI assistants to access biomedical databases and research tools via MCP configuration.",
+    "Connect the BioContextAI Knowledgebase MCP to Claude Desktop, the ChatGPT desktop app and LM Studio, so that your AI assistant can query biomedical databases.",
   keywords: [
-    "Claude Desktop setup",
+    "Claude Desktop MCP",
+    "ChatGPT desktop MCP",
+    "LM Studio MCP",
     "MCP chatbot integration",
     "biomedical chatbot",
-    "Claude MCP configuration",
-    "AI assistant setup",
-    "chatbot biomedical tools",
   ],
   openGraph: {
     title: "Add BioContextAI to Chatbots | Documentation",
-    description: "Connect biomedical tools to Claude Desktop and other MCP-compatible chatbots",
+    description: "Connect biomedical tools to Claude Desktop, ChatGPT and other MCP-compatible chat apps",
     type: "article",
   },
 }
 
 # Add BioContextAI to your Chatbot
 
-BioContextAI can be used with chatbots that support the Model Context Protocol (MCP), such as Claude Desktop. This enables chatbots to access biomedical data and analysis tools provided by BioContextAI.
+The BioContextAI Knowledgebase MCP gives chat assistants access to biomedical databases such as UniProt, Reactome and STRING. You can add it to any chat app that can start MCP servers on your computer.
 
-## General Steps
+The Knowledgebase MCP runs on your own computer. Your chat app starts the Python package `biocontext_kb` with the command `uvx biocontext_kb`, and you do not need an API key. To run it, you need [uv](https://docs.astral.sh/uv/getting-started/installation/), which provides the `uvx` command. On macOS, we recommend installing it with Homebrew (`brew install uv`), because desktop apps often cannot find a `uvx` that was installed only for your shell.
 
-1. **Install an MCP-compatible chatbot** (e.g., Claude Desktop)
-2. **Add the BioContextAI Knowledgebase MCP**:
+Chat apps that run in a web browser, such as claude.ai, ChatGPT on the web and BioContextAI Chat, can only connect to servers on the internet. They cannot use the Knowledgebase MCP, so please use one of the desktop apps below.
 
-- Using the following URL: `https://biocontext-kb.fastmcp.app/mcp`
-- Or using our Python package: `biocontext-kb` (**recommended**)
+Every section below was last checked against the app&apos;s official documentation in **December 2026**. Menus change often, so follow the linked documentation if a step no longer matches what you see.
 
-3. **Configure the server** in your chatbot&apos;s MCP settings (usually under "MCP" or "Tool Servers").
-4. **Restart the chatbot** if required.
-5. **Test the integration** by asking a biomedical question.
+## Claude Desktop
 
-### Example: Claude Desktop
+_Source: [Connect to local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers)._
 
-1. Download and install [Claude Desktop](https://claude.ai/download)
-2. Open settings and select "Developer" -> "Edit Config"
-3. Add a new server to your `claude_desktop_config.json`:
+1. Download and install [Claude Desktop](https://claude.ai/download).
+2. In your system&apos;s menu bar, open the Claude menu and choose **Settings…**. Then open the **Developer** tab and click **Edit Config**.
+3. Add the server to `claude_desktop_config.json`:
 
 <CodeBlock
   language="json"
-  value={`{
-  "mcpServers": {
-    "biocontext_kb": {
-      "command": "uvx",
-      "args": ["biocontext_kb"]
-    }
-  }
-}`}
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        biocontext_kb: {
+          command: "uvx",
+          args: ["biocontext_kb"],
+        },
+      },
+    },
+    null,
+    2,
+  )}
 />
 
-4. Save the file and restart Claude Desktop
-5. Try a biomedical query, such as:
-   - "What proteins interact with STAT3?"
-   - "Which Reactome pathways contain MKI67?"
+4. Quit Claude Desktop completely and open it again.
+5. Try a biomedical question, such as "What proteins interact with STAT3?"
 
-If you encounter any errors, try restarting Claude Desktop or updating it to the latest version. Uninstalling and reinstalling `mcp-remote` might also help. If you still encounter issues after that, please open an issue in the [BioContextAI Knowledgebase MCP GitHub repository](https://github.com/biocontext-ai/knowledgebase-mcp).
+The configuration file is stored here:
 
-#### Claude Pro/Max
+- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+- **Linux:** `~/.config/Claude/claude_desktop_config.json`
 
-If you have a Claude Pro or Max subscription, you can simply navigate to `Settings > Profile`, click on `Integrations` and then `Add more`. There, you can paste in `https://biocontext-kb.fastmcp.app/mcp` and then click `Add`.
-**Note:** Currently, this integration is broken because of specialized authentication requirements. We are working on a fix. Please use the `biocontext-kb` Python package as described above for now.
+Claude on the web (claude.ai) adds servers only as custom connectors with a web address, so the Knowledgebase MCP works in the Claude desktop app but not on claude.ai.
 
-## Using BioContextAI Knowledgebase MCP
+Claude Desktop writes MCP logs to `~/Library/Logs/Claude` on macOS, `%APPDATA%\Claude\logs` on Windows and `~/.config/Claude/logs` on Linux.
 
-- Ask questions relevant to biomedical research, referencing specific databases or resources if needed.
-- For best results, be specific and describe all necessary steps.
-- Performing one step at a time may improve results, e.g., asking for the id in a database first before asking for a query to that database.
-- The set of available tools depends on the current server configuration. Use your chatbot&apos;s tool discovery features to see what&apos;s available.
+## ChatGPT desktop app
+
+_Source: [Codex and ChatGPT MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=app)._
+
+The ChatGPT desktop app shares its MCP servers with the Codex CLI and the Codex IDE extension.
+
+1. Open **Settings**, then select **MCP servers**.
+2. Enter a name, such as `biocontext`.
+3. Choose **STDIO** and enter `uvx` as the command with `biocontext_kb` as its argument.
+
+ChatGPT on the web cannot start servers on your computer, so it cannot use the Knowledgebase MCP. The steps above apply to the desktop app.
+
+## LM Studio
+
+_Source: [LM Studio MCP documentation](https://lmstudio.ai/docs/app/mcp)._
+
+LM Studio supports MCP servers from version 0.3.17. Open the **Program** tab in the right sidebar, choose **Install → Edit mcp.json** and add:
+
+<CodeBlock
+  language="json"
+  value={JSON.stringify(
+    {
+      mcpServers: {
+        biocontext_kb: {
+          command: "uvx",
+          args: ["biocontext_kb"],
+        },
+      },
+    },
+    null,
+    2,
+  )}
+/>
+
+Small local models often struggle to choose the right tool. If answers miss the database you asked about, name the database in your question.
+
+## BioContextAI Chat
+
+[BioContextAI Chat](/chat) runs in your browser and connects to MCP servers from the BioContextAI website. It can therefore only use servers that have a public web address, and it cannot use the Knowledgebase MCP.
+
+The chat starts without any MCP server. To add one:
+
+1. Click the servers button below the message box.
+2. Search the list under **Add from the registry** and click a server to add it. Click it again to remove it.
+3. Ask your question. The assistant shows each tool it calls, and the servers dialog shows whether each server connected.
+
+You can also open a server&apos;s page in the [Registry](/registry) and click **Import to BioContextAI Chat**. The chat accepts only servers that are listed in the Registry with a web address, because each server receives parts of your conversation. If you maintain a server with a public web address, you can [add it to the Registry](/docs/registry/contributing) so that it becomes available in the chat.
+
+## Using the Knowledgebase MCP
+
+- Ask questions about biomedical research, and name the database you want to use if you have one in mind.
+- Be specific and describe each step you need.
+- Ask one step at a time if results are poor. For example, ask for a gene&apos;s identifier in a database first, and then for data about that identifier.
+- Use your app&apos;s tool list to see which tools are available.
 
 ## Troubleshooting
 
-- **Tools not showing**: Ensure the server is enabled and restart the chatbot.
-- **Connection errors**: Verify the URL and your internet connection.
-- **Authorization**: BioContextAI is free to use and does not require an API key.
-- **Rate limits**: For high-throughput use, consider [deploying your own instance](https://github.com/biocontext-ai/knowledgebase-mcp).
+- **Tools not showing:** Check that the server is enabled, then quit the app completely and open it again.
+- **A connector or server with a web address stopped working:** The Knowledgebase MCP is no longer available as a hosted server. Remove that entry and set up the local server for your app as described on this page.
+- **`uvx` not found:** Install uv with Homebrew on macOS, or give the full path to `uvx` as the command. Run `which uvx` in a terminal to find that path.
+- **The server does not start:** Run `uvx biocontext_kb` in a terminal. If it fails, the error message usually tells you why. Press Ctrl+C to stop it again.
+- **API key:** The Knowledgebase MCP does not need an API key.
+
+If you still have problems, please open an issue in the [Knowledgebase MCP repository](https://github.com/biocontext-ai/knowledgebase-mcp).

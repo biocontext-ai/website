@@ -1,6 +1,6 @@
 "use client"
 
-import { Badge } from "@/components/ui/badge"
+import KeywordInput from "@/components/collections/keyword-input"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -15,10 +15,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { useSession } from "@/lib/auth-client"
 import { hasCollectionProperty } from "@/types/api"
 import { Collection } from "@prisma/client"
-import { X } from "lucide-react"
-import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -34,30 +33,10 @@ export default function CreateCollectionDialog({ children, onCollectionCreated }
   const [description, setDescription] = useState("")
   const [isPublic, setIsPublic] = useState(false)
   const [keywords, setKeywords] = useState<string[]>([])
-  const [keywordInput, setKeywordInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
 
   const { data: session } = useSession()
   const router = useRouter()
-
-  const handleAddKeyword = () => {
-    const trimmedKeyword = keywordInput.trim()
-    if (trimmedKeyword && !keywords.includes(trimmedKeyword) && keywords.length < 10) {
-      setKeywords([...keywords, trimmedKeyword])
-      setKeywordInput("")
-    }
-  }
-
-  const handleRemoveKeyword = (keywordToRemove: string) => {
-    setKeywords(keywords.filter((k) => k !== keywordToRemove))
-  }
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      e.preventDefault()
-      handleAddKeyword()
-    }
-  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -100,7 +79,7 @@ export default function CreateCollectionDialog({ children, onCollectionCreated }
 
       const { collection } = responseData
 
-      toast.success("Collection created successfully!")
+      toast.success("Collection created")
       setOpen(false)
 
       // Reset form
@@ -108,7 +87,6 @@ export default function CreateCollectionDialog({ children, onCollectionCreated }
       setDescription("")
       setIsPublic(false)
       setKeywords([])
-      setKeywordInput("")
 
       // Call the callback to notify parent component
       onCollectionCreated?.(collection)
@@ -119,7 +97,7 @@ export default function CreateCollectionDialog({ children, onCollectionCreated }
       // window.location.reload()
     } catch (error) {
       console.error("Error creating collection:", error)
-      toast.error("Failed to create collection. Please try again.")
+      toast.error("Could not create the collection")
     } finally {
       setIsLoading(false)
     }
@@ -159,47 +137,11 @@ export default function CreateCollectionDialog({ children, onCollectionCreated }
             />
           </div>
 
-          <div className="space-y-3">
-            <Label>Keywords (optional)</Label>
-            <div className="flex gap-2">
-              <Input
-                value={keywordInput}
-                onChange={(e) => setKeywordInput(e.target.value)}
-                onKeyPress={handleKeyPress}
-                placeholder="Add a keyword"
-                maxLength={30}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleAddKeyword}
-                disabled={!keywordInput.trim() || keywords.length >= 10}
-              >
-                Add
-              </Button>
-            </div>
-
-            {keywords.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {keywords.map((keyword) => (
-                  <Badge key={keyword} variant="secondary" className="gap-1">
-                    {keyword}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveKeyword(keyword)}
-                      className="hover:text-destructive"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
-              </div>
-            )}
-
-            <p className="text-xs text-muted-foreground">
-              Keywords help others discover your public collections. Maximum 10 keywords.
-            </p>
-          </div>
+          <KeywordInput
+            keywords={keywords}
+            onChange={setKeywords}
+            hint="Keywords help others find your public collections. You can add up to 10."
+          />
 
           <div className="flex items-center space-x-2">
             <Switch id="public" checked={isPublic} onCheckedChange={setIsPublic} />
@@ -209,7 +151,7 @@ export default function CreateCollectionDialog({ children, onCollectionCreated }
           </div>
 
           {isPublic && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
               Public collections can be discovered and viewed by other users.
             </p>
           )}

@@ -47,13 +47,13 @@ When reporting a security vulnerability, please include:
 
 BioContextAI implements several security measures:
 
-- **Authentication**: Secure authentication using Auth.js (NextAuth.js) v5
+- **Authentication**: Secure authentication using Better Auth with GitHub and LinkedIn OAuth
 - **Authorization**: Role-based access control for admin and user features
 - **Database Security**: Prisma ORM with parameterized queries to prevent SQL injection
 - **Input Validation**: Zod schema validation for all user inputs
-- **CSRF Protection**: Built-in CSRF protection with Auth.js
+- **CSRF Protection**: Built-in CSRF protection with Better Auth (origin checks on state-changing requests)
 - **Session Security**: Secure session management with HTTP-only cookies
-- **Content Security**: Sanitized HTML rendering with sanitize-html
+- **Content Security**: Sanitized HTML rendering with rehype-sanitize
 - **HTTPS**: Enforced HTTPS in production environments
 
 ### Data Protection

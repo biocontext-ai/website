@@ -1,7 +1,7 @@
 export const metadata = {
-  title: "Using Registry Tools | BioContextAI",
+  title: "Using Registry Tools",
   description:
-    "Complete guide to discovering, installing, and using MCP servers from the BioContextAI Registry. Learn how to integrate biomedical tools with Claude, Gemini, Cursor, VS Code, and other AI assistants.",
+    "How to install MCP servers from the BioContextAI Registry in Claude, Codex, Grok Build, VS Code, Antigravity and other AI assistants.",
   keywords: [
     "MCP installation",
     "MCP server setup",
@@ -36,27 +36,33 @@ This guide explains how to discover, install, and use MCP servers from the BioCo
 
 ## Installation Methods
 
-The BioContextAI Registry provides installation instructions for multiple AI assistants and platforms:
+Each server page in the [Registry](/registry) has an **Installation** card with a tab for each supported client. The tabs fill in the server&apos;s name, command or URL for you, so you can copy the result directly.
 
-### Claude Desktop & Claude Code
+All client instructions were last checked against the official documentation in **December 2026**. Client menus and file locations change often, so follow the linked documentation if a step no longer matches what you see.
 
-**Claude Desktop:**
+### Claude (web and desktop)
 
-Claude Desktop allows you to connect MCP servers by editing a configuration file. The configuration file is located at:
+_Sources: [custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), [local servers in Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers)._
+
+**Remote servers** are added as custom connectors, which work in the Claude desktop app and on claude.ai:
+
+1. Open **Customize → Connectors**.
+2. Click **+ Add**, then **Add custom connector**.
+3. Paste the server URL, follow the sign-in steps and click **Add**.
+
+Claude connects to remote servers from Anthropic&apos;s cloud, so the server must be reachable from the public internet. The free plan allows one custom connector. On Team and Enterprise plans, an owner adds connectors under **Organization settings → Connectors**.
+
+**Local servers** run in Claude Desktop from its configuration file:
+
+1. In your system&apos;s menu bar, open the Claude menu and choose **Settings…**.
+2. Open the **Developer** tab and click **Edit Config**.
+3. Add the configuration from the server&apos;s Claude tab, then quit and reopen Claude Desktop.
+
+The configuration file is stored here:
 
 - **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
 - **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
-
-**Setup Steps:**
-
-1. Open Claude Desktop and click on the Claude menu in your system's menu bar
-2. Select "Settings..." then navigate to the "Developer" tab
-3. Click "Edit Config" to open the configuration file
-4. Add the MCP server configuration from the registry's `mcp.json` tab
-5. Save the file and completely quit and restart Claude Desktop
-6. Look for the MCP server indicator (🔨) in the bottom-right corner of the input box
-
-**Example Configuration:**
+- **Linux**: `~/.config/Claude/claude_desktop_config.json`
 
 ```json
 {
@@ -69,165 +75,106 @@ Claude Desktop allows you to connect MCP servers by editing a configuration file
 }
 ```
 
-**For HTTP servers:**
+If a local server does not start, check the logs in `~/Library/Logs/Claude` (macOS), `%APPDATA%\Claude\logs` (Windows) or `~/.config/Claude/logs` (Linux). Also check that all file paths in the configuration are absolute.
+
+### Claude Code
+
+_Source: [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)._
+
+Install Claude Code with `curl -fsSL https://claude.ai/install.sh | bash` on macOS and Linux, or with `irm https://claude.ai/install.ps1 | iex` in Windows PowerShell. Then add servers with `claude mcp add`:
+
+```bash
+# Remote server
+claude mcp add --scope user --transport http server-name https://api.example.com/mcp
+
+# Local server: everything after -- is the command that starts the server
+claude mcp add --scope user --transport stdio server-name -- npx -y @package/name
+```
+
+The `--scope` option decides where Claude Code stores the server:
+
+- `--scope local` (default): only for you, in the current project
+- `--scope project`: shared with everyone through the project&apos;s `.mcp.json` file
+- `--scope user`: for you, in all projects
+
+Run `claude mcp list` to check the server. If a server needs a login, type `/mcp` inside Claude Code.
+
+### Codex and the ChatGPT desktop app
+
+_Source: [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)._
+
+The Codex CLI, the Codex IDE extension and the ChatGPT desktop app share one MCP configuration in `~/.codex/config.toml`. Install the CLI with `npm install -g @openai/codex`, then add servers:
+
+```bash
+# Remote server (Streamable HTTP)
+codex mcp add server-name --url https://api.example.com/mcp
+
+# Local server
+codex mcp add server-name -- npx -y @package/name
+```
+
+In the ChatGPT desktop app, you can add the same servers under **Settings → MCP servers**.
+
+### Grok Build (formerly Cursor)
+
+_Sources: [Grok Build MCP documentation](https://docs.grok.com/build/agents-window/mcp), [MCP install links](https://docs.grok.com/build/agents-window/mcp/install-links)._
+
+Cursor was renamed Grok Build in November 2026. Each server page has an **Install in Grok Build** button, which opens the app and adds the server after you confirm. To add a server by hand, put its configuration in `~/.cursor/mcp.json` for all projects, or in `.cursor/mcp.json` in one project folder.
+
+### VS Code and GitHub Copilot
+
+_Sources: [VS Code MCP documentation](https://code.visualstudio.com/docs/agent-customization/mcp-servers), [Copilot CLI MCP documentation](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)._
+
+Each server page has **Install in VS Code** and **Install in VS Code Insiders** buttons. To add a server by hand, put it in `~/.copilot/mcp-config.json`. Copilot in VS Code and the Copilot CLI both read this file:
 
 ```json
 {
   "mcpServers": {
     "server-name": {
-      "url": "http://localhost:3000/mcp"
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@package/name"],
+      "tools": ["*"]
     }
   }
 }
 ```
 
-**Security Note:** Only configure servers you trust, as they run with your user account permissions.
+You can also run **MCP: Add Server** from the Command Palette and choose **Copilot Global**. The older `.vscode/mcp.json` file with a `servers` key belongs to VS Code&apos;s Local agent, which Microsoft plans to remove in February 2027.
 
-**Troubleshooting:**
+### Antigravity (formerly Gemini CLI)
 
-- Check logs at `~/Library/Logs/Claude` (macOS) or `%APPDATA%\Claude\logs` (Windows)
-- Verify file paths are absolute, not relative
-- Ensure Node.js or Python (for uvx) is installed
-- Try manually running the server command to check for errors
+_Sources: [Antigravity MCP documentation](https://antigravity.google/docs/mcp), [Migrating from Gemini CLI](https://antigravity.google/docs/cli/gcli-migration)._
 
-For comprehensive setup instructions, troubleshooting tips, and examples, see:
-[Connect Local MCP Servers to Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
-
-**Claude Code CLI:**
-
-Install MCP servers directly through the Claude Code CLI:
+Google replaced Gemini CLI with Antigravity in June 2026. The Antigravity CLI (`agy`) and the Antigravity app share their MCP servers:
 
 ```bash
-claude mcp install <server-identifier>
+# Remote server
+agy mcp add --type http server-name https://api.example.com/mcp
+
+# Local server
+agy mcp add server-name -- npx -y @package/name
 ```
 
-**Scope Options:**
+The configuration lives in `~/.gemini/config/mcp_config.json`. Antigravity uses the `serverUrl` field for remote servers, while Gemini CLI used `httpUrl` in `~/.gemini/settings.json`.
 
-- `--scope local`: Install in the current directory (default)
-- `--scope project`: Install for the current project
-- `--scope user`: Install globally for your user
+### Devin Desktop (formerly Windsurf)
 
-**Post-Installation:**
+_Source: [Devin MCP configuration reference](https://docs.devin.ai/cli/extensibility/mcp/configuration)._
 
-1. Authenticate with Claude: `/mcp`
-2. Verify installation: `claude mcp list`
+Windsurf was renamed Devin Desktop in June 2026. Its local agent reads MCP servers from `~/.config/devin/mcp_config.json` on macOS and Linux, or from `%APPDATA%\devin\mcp_config.json` on Windows. Remote servers use the `url` field together with `"transport": "http"`.
 
-**Links:**
+### Zed
 
-- [Download Claude Desktop](https://claude.ai/download)
-- [Download Claude Code](https://claude.ai/download)
-- [Claude Code MCP Documentation](https://docs.claude.com/en/docs/claude-code/mcp)
+_Source: [Zed MCP documentation](https://zed.dev/docs/ai/mcp)._
 
-### Gemini CLI
+Zed keeps MCP servers under the `context_servers` key of its settings file. Run **zed: open settings file** from the command palette, or add a server under **Settings → AI → MCP Servers**.
 
-Use Google&apos;s Gemini CLI to install and manage MCP servers:
+### LM Studio
 
-**For stdio servers (npx/uvx):**
+_Source: [LM Studio MCP documentation](https://lmstudio.ai/docs/app/mcp)._
 
-```bash
-gemini mcp add <server-name> <command> <args>
-```
-
-**For HTTP servers:**
-
-```bash
-gemini mcp add --transport http <server-name> <url>
-```
-
-**Examples:**
-
-```bash
-# Python package with uvx
-gemini mcp add my-server uvx package-name@latest
-
-# Node.js package with npx
-gemini mcp add my-server npx -y @package/name
-
-# HTTP server
-gemini mcp add --transport http remote-server https://api.example.com/mcp
-```
-
-**After installation:**
-
-1. Verify with: `gemini mcp list`
-2. Configure API keys if required by the server
-
-**Links:**
-
-- [Install Gemini CLI](https://github.com/google-gemini/gemini-cli)
-- [MCP Documentation](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md)
-
-### Codex
-
-OpenAI Codex is an open-source coding agent built in Rust that runs in your terminal.
-
-**Installation:**
-
-```bash
-npm install -g @openai/codex
-```
-
-Or with Homebrew:
-
-```bash
-brew install codex
-```
-
-**Adding MCP Servers:**
-
-```bash
-codex mcp add -- <server-name> <command> <args>
-```
-
-**Examples:**
-
-```bash
-# Python package with uvx
-codex mcp add -- my-server uvx package-name@latest
-
-# Node.js package with npx
-codex mcp add -- my-server npx -y @package/name
-
-# HTTP server (using mcp-remote)
-codex mcp add -- remote-server npx -y mcp-remote@latest https://api.example.com/mcp
-```
-
-**Getting Started:**
-
-1. Install Codex CLI
-2. Run `codex` to start
-3. Add MCP servers using the commands above
-4. Authenticate with your ChatGPT account (Plus, Pro, Team, Edu, or Enterprise)
-
-[Learn more about Codex CLI](https://developers.openai.com/codex/cli) | [Codex MCP Documentation](https://developers.openai.com/codex/mcp)
-
-### Cursor
-
-Cursor supports one-click installation via MCP Install Links:
-
-**One-Click Install (Recommended):**
-Each server in the registry provides a Cursor deeplink button that automatically installs the MCP server. Click the "Install in Cursor" button on the server&apos;s detail page.
-
-**Manual Installation:**
-
-1. Open Cursor Settings (Cmd+,)
-2. Navigate to MCP section
-3. Add the server configuration from the provided JSON
-
-[Learn more about Cursor MCP](https://docs.cursor.com/context/mcp)
-
-### VS Code
-
-Install MCP servers in VS Code using the MCP extension:
-
-1. Install the MCP extension from the marketplace
-2. Open the Command Palette (Cmd+Shift+P)
-3. Run: "MCP: Open User Configuration"
-4. Add the server configuration from the provided JSON
-
-**Link:**
-
-- [VS Code MCP Documentation](https://code.visualstudio.com/docs/copilot/customization/mcp-servers)
+LM Studio supports MCP servers from version 0.3.17. Each server page has an **Add to LM Studio** button. To add a server by hand, open the **Program** tab and choose **Install → Edit mcp.json**.
 
 ## Transport Types
 
@@ -270,7 +217,7 @@ These servers communicate via standard input/output and are automatically starte
 1. **Find the server** in the [Registry](/registry)
 2. **Review the installation instructions** on the server&apos;s detail page
 3. **Copy the mcp.json configuration** or use the platform-specific commands
-4. **Install using your preferred AI assistant** (Claude, Gemini, Codex, Cursor, or VS Code)
+4. **Install using your preferred AI assistant** (for example Claude, Codex, Grok Build or VS Code)
 5. **Restart your client** if required
 6. **Test the connection** by asking your AI assistant to use one of the server&apos;s tools
 

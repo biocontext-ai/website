@@ -9,7 +9,6 @@ async function getStatsForPeriod(daysAgo: number): Promise<PeriodStats> {
   const startDate = new Date()
   startDate.setDate(startDate.getDate() - daysAgo)
 
-  // Get total messages
   const totalMessages = await prisma.chatMessage.count({
     where: {
       createdAt: {
@@ -18,24 +17,14 @@ async function getStatsForPeriod(daysAgo: number): Promise<PeriodStats> {
     },
   })
 
-  // Get unique users who sent messages
-  const uniqueUsers = await prisma.chatMessage.findMany({
-    where: {
-      createdAt: {
-        gte: startDate,
-      },
-      userId: {
-        not: null,
-      },
-    },
-    select: {
-      userId: true,
-    },
-    distinct: ["userId"],
-  })
+  const uniqueUsersResult = await prisma.$queryRaw<{ count: bigint }[]>`
+    SELECT COUNT(DISTINCT "userId") AS count
+    FROM "ChatMessage"
+    WHERE "createdAt" >= ${startDate} AND "userId" IS NOT NULL
+  `
 
-  // Get tool calls with MCP server information
-  const toolCalls = await prisma.chatMessageToolCalls.findMany({
+  const toolCallGroups = await prisma.chatMessageToolCalls.groupBy({
+    by: ["mcpServerId", "toolName"],
     where: {
       createdAt: {
         gte: startDate,
@@ -44,47 +33,41 @@ async function getStatsForPeriod(daysAgo: number): Promise<PeriodStats> {
         not: null,
       },
     },
-    include: {
-      mcpServer: {
-        select: {
-          id: true,
-          name: true,
-          identifier: true,
-        },
-      },
+    _count: {
+      _all: true,
     },
   })
 
-  // Aggregate by MCP server
+  const serverIds = [...new Set(toolCallGroups.map((group) => group.mcpServerId).filter((id) => id !== null))]
+  const servers = await prisma.mcpServer.findMany({
+    where: { id: { in: serverIds } },
+    select: { id: true, name: true, identifier: true },
+  })
+  const serverById = new Map(servers.map((server) => [server.id, server]))
+
   const serverMap = new Map<string, McpServerStats>()
 
-  for (const toolCall of toolCalls) {
-    if (!toolCall.mcpServer) continue
+  for (const group of toolCallGroups) {
+    const server = group.mcpServerId ? serverById.get(group.mcpServerId) : undefined
+    if (!server) continue
 
-    const serverId = toolCall.mcpServer.id
-    if (!serverMap.has(serverId)) {
-      serverMap.set(serverId, {
-        id: toolCall.mcpServer.id,
-        name: toolCall.mcpServer.name,
-        identifier: toolCall.mcpServer.identifier,
+    let serverStats = serverMap.get(server.id)
+    if (!serverStats) {
+      serverStats = {
+        id: server.id,
+        name: server.name,
+        identifier: server.identifier,
         totalCalls: 0,
         toolCalls: [],
-      })
+      }
+      serverMap.set(server.id, serverStats)
     }
 
-    const serverStats = serverMap.get(serverId)!
-    serverStats.totalCalls++
-
-    // Find or create tool call entry
-    const existingToolCall = serverStats.toolCalls.find((tc) => tc.toolName === toolCall.toolName)
-    if (existingToolCall) {
-      existingToolCall.count++
-    } else {
-      serverStats.toolCalls.push({
-        toolName: toolCall.toolName,
-        count: 1,
-      })
-    }
+    serverStats.totalCalls += group._count._all
+    serverStats.toolCalls.push({
+      toolName: group.toolName,
+      count: group._count._all,
+    })
   }
 
   // Sort servers by total calls (descending)
@@ -123,7 +106,7 @@ async function getStatsForPeriod(daysAgo: number): Promise<PeriodStats> {
 
   return {
     totalMessages,
-    totalUsers: uniqueUsers.length,
+    totalUsers: Number(uniqueUsersResult[0]?.count ?? 0),
     mcpServers,
     modelUsage,
   }
@@ -150,8 +133,7 @@ export const GET = createAuthHandler(async (request: NextRequest, user) => {
 
     return createSuccessResponse(response)
   } catch (error) {
-    // console.error("Error fetching admin stats:", error)
     logger.error("Failed to fetch statistics", error as Error, { userId: user.id })
-    return createErrorResponse("Failed to fetch statistics")
+    return createErrorResponse(error, "Failed to fetch statistics")
   }
 }, true)

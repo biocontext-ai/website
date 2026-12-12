@@ -1,7 +1,6 @@
 import { FlatCompat } from "@eslint/eslintrc"
 import js from "@eslint/js"
 import nextPlugin from "eslint-config-next"
-import reactCompiler from "eslint-plugin-react-compiler"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -26,17 +25,26 @@ const config = [
     ],
   }),
   {
-    plugins: {
-      "react-compiler": reactCompiler,
-    },
     rules: {
-      "react-compiler/react-compiler": "error",
       "react-hooks/set-state-in-effect": "off",
       "react-hooks/preserve-manual-memoization": "off",
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unused-vars": "off",
       "@typescript-eslint/ban-ts-comment": "off",
       "@typescript-eslint/no-unused-expressions": "off",
+    },
+  },
+  {
+    files: ["**/*.ts", "**/*.tsx"],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: __dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
     },
   },
   // MDX-specific rule adjustments

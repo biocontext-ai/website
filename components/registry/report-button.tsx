@@ -89,9 +89,13 @@ export default function ReportButton(props: ReportButtonProps): JSX.Element {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="destructive">
-          <Flag />
-          <span>Report</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground -ml-2.5 hover:text-red-700 dark:hover:text-red-400"
+        >
+          <Flag aria-hidden />
+          Report this server
         </Button>
       </DialogTrigger>
       <DialogContent>
@@ -139,8 +143,6 @@ export default function ReportButton(props: ReportButtonProps): JSX.Element {
                       {...field}
                     />
                   </FormControl>
-                  {/* <FormDescription>
-                                </FormDescription> */}
                   <FormMessage />
                 </FormItem>
               )}

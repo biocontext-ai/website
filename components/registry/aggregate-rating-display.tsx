@@ -11,9 +11,9 @@ export function AggregateRatingDisplay({ aggregateRating, serverName }: Aggregat
 
   if (totalReviews === 0) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="text-muted-foreground flex items-center gap-2 text-sm">
         <div className="flex items-center gap-1">
-          <ThumbsUp className="h-4 w-4 text-gray-300" />
+          <ThumbsUp className="size-4" aria-hidden />
           <span>No reviews yet</span>
         </div>
       </div>
@@ -26,16 +26,16 @@ export function AggregateRatingDisplay({ aggregateRating, serverName }: Aggregat
   return (
     <div className="flex items-center gap-2">
       <div
-        className="flex items-center gap-1"
+        className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
         itemProp="aggregateRating"
         itemScope
         itemType="https://schema.org/AggregateRating"
       >
         <div className="flex items-center gap-1">
-          <ThumbsUp className="h-4 w-4 text-green-500" />
-          <span className="text-sm font-medium text-green-700">{netVotes}</span>
+          <ThumbsUp className="size-4 text-green-600 dark:text-green-400" aria-hidden />
+          <span className="text-sm font-medium text-green-700 dark:text-green-400">{netVotes}</span>
         </div>
-        <span className="text-sm font-normal text-muted-foreground">
+        <span className="text-muted-foreground text-sm font-normal">
           ({totalReviews} review{totalReviews !== 1 ? "s" : ""}, {helpfulPercentage}% helpful)
         </span>
 

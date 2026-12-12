@@ -1,0 +1,188 @@
+import CodeBlock from "@/components/code-block"
+
+export const metadata = {
+  title: "BioContextAI and the official MCP Registry",
+  description:
+    "How BioContextAI works as a biomedical subregistry of the official MCP Registry: server names, verified status, publishing with mcp-publisher, and using BioContextAI as a registry in VS Code, GitHub Copilot and scripts.",
+  keywords: [
+    "official MCP Registry",
+    "MCP subregistry",
+    "server.json",
+    "mcp-publisher",
+    "verified MCP server",
+    "GitHub Copilot MCP registry",
+    "biomedical MCP servers",
+  ],
+  openGraph: {
+    title: "BioContextAI and the official MCP Registry | Documentation",
+    description: "How BioContextAI relates to the official MCP Registry, for server authors and client users",
+    type: "article",
+  },
+}
+
+# BioContextAI and the official MCP Registry
+
+The Model Context Protocol (MCP) project runs an official registry of MCP servers at [registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io). BioContextAI can be read in the same way as that registry, but it only lists servers for biomedical research.
+
+## What the official MCP Registry is
+
+The [official MCP Registry](https://modelcontextprotocol.io/registry/about) is a central catalog of publicly available MCP servers. The registry is still in preview, so its maintainers may make breaking changes. The registry stores only metadata about each server, such as its name, description, version and how to install or connect to it. The code itself stays on npm, PyPI, a container registry or the server&apos;s own website.
+
+Server authors publish this metadata themselves as a `server.json` file. Before the registry accepts a `server.json`, the author has to prove that they control the namespace in the server&apos;s name, for example their GitHub account or their domain.
+
+Anyone can read the registry through a public, read-only API. Other registries may copy its data and add their own information on top. The official documentation calls such a registry a [subregistry](https://modelcontextprotocol.io/registry/registry-aggregators) when it offers the same API.
+
+## BioContextAI as a biomedical subregistry
+
+BioContextAI offers the same read API as the official registry, version v0.1, at `https://biocontext.ai/api`. Every server comes back as a `server.json` document in the 2025-12-11 schema. Clients that already work with the official registry can therefore read BioContextAI without any changes.
+
+BioContextAI does not copy the whole official registry. It lists only the servers that were submitted to the [BioContextAI Registry](/docs/registry/contributing) and accepted after review. Every listed server has a biomedical focus, an open-source license and free access for academic research. BioContextAI then adds its own information, such as reviews, GitHub stars and the list of tools, under the `_meta` key `ai.biocontext/registry`.
+
+If a listed server is also published in the official registry, BioContextAI uses the official name and version for it.
+
+## How server names work
+
+Every server in an MCP registry has a name made of a namespace and a server part, for example `io.github.biocontext-ai/knowledgebase-mcp` or `org.string-db/string-mcp`. In the official registry, the namespace shows who published the server: `io.github.<user>` for a GitHub account, or a reversed domain name like `org.string-db` for a domain owner.
+
+BioContextAI gives each server one of two kinds of names:
+
+- **Verified names.** If BioContextAI finds the server in the official registry, it uses the official name and version, and it sets `verified` to `true` under `_meta["ai.biocontext/registry"]`. The field `officialRegistryUrl` next to it links to the official entry. A verified name means that the author proved control of the namespace to the official registry.
+- **Unverified names.** If BioContextAI does not find the server in the official registry, it builds a name from the repository and sets `verified` to `false`. For a GitHub repository the name is `io.github.<owner>/<repo>`, and for a GitLab.com repository it is `io.gitlab.<owner>/<repo>`. Repositories on other hosts get their reversed host name as the namespace. Characters that a registry name does not allow become hyphens. Nobody has proven control of such a name, and the name may not even exist in the official registry. The version of an unverified server looks like `0.0.0-bc.<hash>` and changes whenever the entry changes.
+
+The BioContextAI identifier (`owner/repo`) keeps working in API paths, so a link that uses it does not break when a server becomes verified.
+
+### How BioContextAI finds a server in the official registry
+
+BioContextAI compares every entry in the official registry with every server it lists. It looks for three kinds of matches:
+
+- **Repository**: the `repository.url` in `server.json` points to the same repository as `codeRepository` in your `meta.yaml`. Letter case, a `www.` prefix and a trailing `.git` do not matter.
+- **Remote server**: a URL under `remotes` in `server.json` is the same as your remote server URL (the `url` field in `meta.yaml`, or the `url` in `mcp.json`).
+- **Package**: an npm or PyPI package in `server.json` is the package that your `mcp.json` starts with `npx` or `uvx`.
+
+The official registry checks who owns a namespace and a package, but it does not check the repository URL or remote URL that an entry points to. Anyone could therefore publish an entry that names your repository. For this reason BioContextAI only uses an official entry for your server if one of these is true:
+
+- The package matches.
+- The namespace belongs to the owner of your repository, for example `io.github.<owner>` for a GitHub repository or `io.gitlab.<owner>` for a GitLab.com repository.
+- The entry has a domain namespace, and your remote server runs on that domain or one of its subdomains.
+
+A matching package or remote URL counts more than a matching repository, because one repository can hold several servers. If two official entries match your server equally well, BioContextAI cannot tell which one is meant and keeps your server unverified. Your server also stays unverified if another server on BioContextAI already uses the same official name. Official entries that were deleted are ignored.
+
+If you want your server to be matched, use the same repository URL, remote URL and package name in your `server.json` and in your BioContextAI entry.
+
+## For server authors: get the verified status
+
+To get the verified status, publish your server to the official MCP Registry with the `mcp-publisher` command-line tool. The official [quickstart](https://modelcontextprotocol.io/registry/quickstart) describes every step.
+
+1. **Publish your package first.** The official registry stores only metadata, so your npm or PyPI package (or container image) must already be published. A server that only runs as a remote service needs no package.
+2. **Choose a namespace and prove that you control it.** With [GitHub authentication](https://modelcontextprotocol.io/registry/authentication), the name must start with `io.github.<your-username>/`. A name in an organization namespace (`io.github.<org>/`) requires that you are an owner of that organization. The interactive login cannot publish to an organization namespace at the moment, so organizations publish through [GitHub Actions](https://modelcontextprotocol.io/registry/github-actions) or with a personal access token that can read organization membership. If you own a domain, you can instead prove control with a DNS TXT record or a file on your web server and use a name like `com.example/my-server`.
+3. **Link your package to the server name.** For npm, add `"mcpName": "<server name>"` to `package.json`. For PyPI, add a line `mcp-name: <server name>` to the README of the package; an HTML comment works too. Container images need the label `io.modelcontextprotocol.server.name`. The [package types page](https://modelcontextprotocol.io/registry/package-types) lists all supported package types. For a [remote server](https://modelcontextprotocol.io/registry/remote-servers), the registry only checks your namespace and not the remote URL.
+4. **Create, log in and publish.** Install the tool, for example with `brew install mcp-publisher`, and run these commands in your project:
+
+```bash
+mcp-publisher init            # creates a server.json template
+mcp-publisher login github    # or: login dns / login http for a domain namespace
+mcp-publisher publish
+```
+
+The `description` in `server.json` may have at most 100 characters. Set `repository.url` to the same repository that your BioContextAI entry uses, so that BioContextAI can match the two. A minimal `server.json` for a Python server looks like this:
+
+<CodeBlock
+  language="json"
+  value={JSON.stringify(
+    {
+      $schema: "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+      name: "io.github.your-username/your-mcp-server",
+      title: "Your MCP Server",
+      description: "Short description of what your server does",
+      repository: { url: "https://github.com/your-username/your-mcp-server", source: "github" },
+      version: "1.0.0",
+      packages: [
+        {
+          registryType: "pypi",
+          identifier: "your-mcp-server",
+          version: "1.0.0",
+          transport: { type: "stdio" },
+        },
+      ],
+    },
+    null,
+    2,
+  )}
+/>
+
+You can check that the official registry has your server with a search:
+
+```bash
+curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.your-username/your-mcp-server"
+```
+
+BioContextAI checks the official registry every hour. Once your server is published there, your BioContextAI entry usually switches to the official name within a few hours.
+
+### Get listed on BioContextAI
+
+Publishing to the official registry does not add your server to BioContextAI. If your server is not listed on BioContextAI yet, submit a `meta.yaml` file as described in [Contributing to the Registry](/docs/registry/contributing). The two steps are independent, so you can do them in either order.
+
+## For client users: use BioContextAI as a registry
+
+### VS Code and GitHub Copilot
+
+GitHub Copilot Business and Copilot Enterprise let organization and enterprise owners choose an MCP registry for their developers. If you are an owner, open the Copilot policies of your organization or enterprise and enter `https://biocontext.ai/api` as the **MCP Registry URL**. VS Code and the other supported editors then show the biomedical servers from BioContextAI in their MCP server list. In the same settings you can decide whether developers may still use servers that are not in the registry. The [GitHub documentation](https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-mcp-usage/restrict-based-on-registry) describes these settings.
+
+### Scripts and your own tools
+
+The list endpoint returns one page of servers, sorted by name. You can filter it with `search`, which looks at the name, title, description and keywords:
+
+```bash
+curl "https://biocontext.ai/api/v0.1/servers?search=protein&limit=10"
+```
+
+If more servers are available, the response contains `metadata.nextCursor`. Pass that value as `cursor` to get the next page, and stop when `nextCursor` is missing:
+
+```bash
+curl "https://biocontext.ai/api/v0.1/servers?limit=100&cursor=<value of metadata.nextCursor>"
+```
+
+Each server has exactly one version on BioContextAI. `version=latest` therefore returns every server, and an exact version string returns only the servers with that version:
+
+```bash
+curl "https://biocontext.ai/api/v0.1/servers?version=latest"
+```
+
+To read a single server, URL-encode the slash in its name, or use the BioContextAI identifier:
+
+```bash
+curl "https://biocontext.ai/api/v0.1/servers/io.github.biocontext-ai%2Fknowledgebase-mcp/versions/latest"
+curl "https://biocontext.ai/api/v0.1/servers/biocontext-ai%2Fknowledgebase-mcp/versions"
+```
+
+BioContextAI also offers an extension endpoint that is not part of the official API. It returns the tools that BioContextAI found on a server, with their input schemas, and it pages like the list endpoint:
+
+```bash
+curl "https://biocontext.ai/api/v0.1/x/ai.biocontext/tools/io.github.biocontext-ai%2Fknowledgebase-mcp"
+```
+
+The OpenAPI description of all endpoints, including the BioContextAI fields, is available as [YAML](/api/v0.1/openapi.yaml) and as [JSON](/api/v0.1/openapi.json). The [Public API page](/docs/registry/api#mcp-registry-api-v01) explains the response format, how BioContextAI data is mapped to `server.json` and the rate limit of 1000 requests per hour from each IP address.
+
+### For AI agents
+
+If an AI agent should find servers on its own, point it to [llms.txt](/llms.txt). The file explains to language models how to search the registry and install a server. The longer [llms-full.txt](/llms-full.txt) also lists every server with its links.
+
+## The hourly sync with the official registry
+
+Every hour, BioContextAI reads the entries that changed in the official registry since the last check. At least once a week, and whenever a BioContextAI entry has changed, it reads the whole official registry again. The sync changes the following:
+
+- **Name and verified flag**: a server found in the official registry gets its official name and `verified: true`. If the official entry is deleted or no longer matches, the server falls back to its repository-based name and `verified: false`.
+- **Version**: a verified server uses the version of its latest official entry.
+- **Status**: if the maintainers mark a server as deprecated in the official registry, BioContextAI sets `status` to `deprecated` and copies their explanation to `statusMessage`. The server page and the registry list on biocontext.ai then show a &quot;Deprecated upstream&quot; label.
+- **Transport of remote servers**: if a server was matched by its remote URL, BioContextAI uses the transport type (`streamable-http` or `sse`) from the official entry.
+- **Link to the official entry**: the response-level `_meta["ai.biocontext/registry"].upstream` contains the official name, version, status and dates and a link to the official entry.
+
+The sync does not change descriptions, packages or installation instructions. These still come from the `meta.yaml` and `mcp.json` files in the [BioContextAI Registry repository](https://github.com/biocontext-ai/registry), so you update them there.
+
+## Learn more
+
+- [Official MCP Registry documentation](https://modelcontextprotocol.io/registry/about)
+- [Publishing quickstart](https://modelcontextprotocol.io/registry/quickstart)
+- [server.json reference](https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/server-json/generic-server-json.md)
+- [BioContextAI Public API](/docs/registry/api)
+- [Contributing to the Registry](/docs/registry/contributing)

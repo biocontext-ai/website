@@ -28,6 +28,37 @@ We share your Personal Information with third parties to help us use your Person
 
 Finally, we may also share your Personal Information to comply with applicable laws and regulations, to respond to a subpoena, search warrant or other lawful request for information we receive, or to otherwise protect our rights.
 
+## BioContextAI Chat
+
+BioContextAI Chat ([https://biocontext.ai/chat](https://biocontext.ai/chat)) lets you try MCP servers together with a large language model. You need to sign in to use it.
+
+### Where Your Conversations Are Stored
+
+Your conversations are stored only in the local storage of your web browser on your device. The same applies to the list of MCP servers you selected, the model you chose and any API keys you entered. We do not store the text of your messages or of the model&apos;s answers on our servers.
+
+The chat works only with your own API key from Google, Anthropic, OpenAI or Groq. When you send a message, your browser sends the whole conversation to our server, together with your API key for the provider of the model you chose. Our server uses the key only to pass your message on to that provider and returns the answer to your browser. We do not store your API keys on our servers.
+
+You can delete a conversation in the chat at any time. If you clear the site data of biocontext.ai in your browser, all stored conversations and API keys are deleted. Anyone with access to your browser profile can read them.
+
+### The Model Provider You Choose
+
+Your messages are processed by the provider of the model you chose, under your account with that provider. The provider&apos;s terms and privacy policy apply, including its rules on how long it keeps your data and whether it uses your data to improve its models. You can find more information in the privacy policies of [Google](https://policies.google.com/privacy), [Anthropic](https://www.anthropic.com/legal/privacy), [OpenAI](https://openai.com/policies/privacy-policy/) and [Groq](https://groq.com/privacy-policy). If your conversation contains personal or confidential information, please check first whether your agreement with the provider allows it.
+
+Some models have additional conditions:
+
+- **Claude Fable 5.2** is only available to Anthropic organizations that allow Anthropic to keep data for 30 days. Organizations with zero data retention cannot use this model.
+- **Claude Fable 5.2, Claude Opus 5.5 and Claude Sonnet 5.5**: if Anthropic&apos;s safety systems decline a request, Anthropic may answer it with another Claude model instead. That answer is billed to your API key at the price of the model that answered.
+
+### MCP Servers
+
+When the model decides to use a tool, our server sends the tool request to the MCP server that offers this tool. A tool request contains the input the model chose for the tool, which can include parts of your messages, for example the names of genes or search terms. By default, the chat uses the BioContextAI Knowledgebase MCP. If you add other MCP servers, their operators receive these tool requests, and their own privacy practices apply.
+
+### What Our Server Stores
+
+For each answer in the chat, we store a usage record with your user ID, the model, the number of tokens used, the names of the tools that were called, the MCP server they belong to if it is listed in our registry, and the time. These records do not contain the text of your messages or answers. We use them to operate the chat and to see which models and MCP servers are used. They are part of the data export in your account settings. If you delete your account, we keep these records without any link to you.
+
+Our server logs can record technical events of the chat, for example a failed connection to an MCP server or a blocked server address. Such log entries can contain your user ID, the address of the MCP server or your IP address. They are kept as described under &quot;Data Retention&quot;.
+
 ## Behavioral Advertising
 
 As described above, we do not use your Personal Information to provide you with targeted advertisements or marketing communications. This site does not engage in behavioral advertising, and therefore opt-out links for services like Facebook, Google, or Bing are not relevant.

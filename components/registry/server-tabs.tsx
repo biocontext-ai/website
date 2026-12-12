@@ -1,9 +1,8 @@
 "use client"
 
-import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useState, type ReactNode } from "react"
+import { usePathname, useSearchParams } from "next/navigation"
+import { type ReactNode } from "react"
 
 interface ServerTabsProps {
   hasTools: boolean
@@ -12,75 +11,48 @@ interface ServerTabsProps {
   children: ReactNode
 }
 
+function TabCount({ count }: { count: number }) {
+  return (
+    <span className="bg-muted-foreground/15 text-muted-foreground rounded-full px-1.5 py-px text-xs font-medium tabular-nums">
+      {count}
+    </span>
+  )
+}
+
 export function ServerTabs({ hasTools, toolsCount, reviewsCount, children }: ServerTabsProps) {
-  const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const tabParam = searchParams.get("tab")
-
-  // Determine valid tabs based on available content
-  const validTabs = ["readme", ...(hasTools ? ["tools"] : []), "reviews"]
-
-  // Set default tab based on URL or fallback to readme
-  const [activeTab, setActiveTab] = useState(() => {
-    if (tabParam && validTabs.includes(tabParam)) {
-      return tabParam
-    }
-    return "readme"
-  })
-
-  // Sync with URL changes
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    } else if (!tabParam && activeTab !== "readme") {
-      // If no tab param and not on default, update state to default
-      setActiveTab("readme")
-    }
-  }, [tabParam, validTabs, activeTab])
+  const activeTab = tabParam === "reviews" || (hasTools && tabParam === "tools") ? tabParam : "readme"
 
   const handleTabChange = (value: string) => {
-    setActiveTab(value)
-
-    // Update URL with new tab parameter
     const newSearchParams = new URLSearchParams(searchParams.toString())
 
     if (value === "readme") {
-      // Remove tab param for default tab
       newSearchParams.delete("tab")
     } else {
       newSearchParams.set("tab", value)
     }
 
-    const newUrl = newSearchParams.toString() ? `${pathname}?${newSearchParams.toString()}` : pathname
-
-    router.push(newUrl, { scroll: false })
+    const query = newSearchParams.toString()
+    window.history.pushState(null, "", query ? `${pathname}?${query}` : pathname)
   }
 
-  // Calculate grid columns based on available tabs
   const gridCols = hasTools ? "grid-cols-3" : "grid-cols-2"
 
   return (
     <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-      <TabsList className={`grid w-full ${gridCols}`}>
+      <TabsList className={`grid h-10 w-full ${gridCols}`}>
         <TabsTrigger value="readme">README</TabsTrigger>
         {hasTools && (
-          <TabsTrigger value="tools" className="relative">
+          <TabsTrigger value="tools">
             Tools
-            {toolsCount !== undefined && toolsCount > 0 && (
-              <Badge variant="outline" className="ml-2 text-xs">
-                {toolsCount}
-              </Badge>
-            )}
+            {toolsCount !== undefined && toolsCount > 0 && <TabCount count={toolsCount} />}
           </TabsTrigger>
         )}
-        <TabsTrigger value="reviews" className="relative">
+        <TabsTrigger value="reviews">
           Reviews
-          {reviewsCount > 0 && (
-            <Badge variant="outline" className="ml-2 text-xs">
-              {reviewsCount}
-            </Badge>
-          )}
+          {reviewsCount > 0 && <TabCount count={reviewsCount} />}
         </TabsTrigger>
       </TabsList>
       {children}

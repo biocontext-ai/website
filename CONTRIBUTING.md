@@ -91,7 +91,7 @@ Edit `.env.local` and add your configuration:
 
 - Database connection (`DATABASE_URL`, `SHADOW_DATABASE_URL`)
 - Authentication providers (GitHub, LinkedIn OAuth credentials)
-- API keys (Gemini, GitHub token)
+- A GitHub token
 - Other required secrets
 
 4. **Set up the database:**
@@ -190,7 +190,7 @@ This project uses:
 - **TypeScript** for type safety
 - **Prisma** for database ORM
 - **shadcn/ui** + **Tailwind CSS** for styling
-- **Auth.js (NextAuth.js v5)** for authentication
+- **Better Auth** for authentication
 - **Playwright** for E2E testing
 
 ### Code Style

@@ -12,11 +12,11 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { useToast } from "@/hooks/use-toast"
 import { hasErrorProperty } from "@/types/api"
 import { Loader2, Trash2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { toast } from "sonner"
 
 interface DeleteMcpServerButtonProps {
   serverIdentifier: string
@@ -25,7 +25,6 @@ interface DeleteMcpServerButtonProps {
 
 export default function DeleteMcpServerButton({ serverIdentifier, serverName }: DeleteMcpServerButtonProps) {
   const [isLoading, setIsLoading] = useState(false)
-  const { toast } = useToast()
   const router = useRouter()
 
   const handleDelete = async () => {
@@ -41,18 +40,12 @@ export default function DeleteMcpServerButton({ serverIdentifier, serverName }: 
         throw new Error(errorMessage)
       }
 
-      toast({
-        title: "Success",
-        description: "MCP server deleted successfully",
-      })
+      toast.success("MCP server deleted")
 
-      // Redirect to registry list
       router.push("/registry")
     } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to delete MCP server",
-        variant: "destructive",
+      toast.error("Could not delete the MCP server", {
+        description: error instanceof Error ? error.message : undefined,
       })
     } finally {
       setIsLoading(false)
@@ -77,10 +70,7 @@ export default function DeleteMcpServerButton({ serverIdentifier, serverName }: 
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={handleDelete}
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-          >
+          <AlertDialogAction onClick={handleDelete} variant="destructive">
             Delete Server
           </AlertDialogAction>
         </AlertDialogFooter>

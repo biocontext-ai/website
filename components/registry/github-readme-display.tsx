@@ -1,5 +1,4 @@
 import Markdown from "@/components/markdown"
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Clock, FileText } from "lucide-react"
@@ -36,6 +35,14 @@ function decodeReadmeContent(content: string, encoding: string): string {
   }
 }
 
+const MAX_README_CHARS = 100_000
+
+function truncateReadme(content: string): { content: string; isTruncated: boolean } {
+  if (content.length <= MAX_README_CHARS) return { content, isTruncated: false }
+  const cut = content.lastIndexOf("\n", MAX_README_CHARS)
+  return { content: content.slice(0, cut > 0 ? cut : MAX_README_CHARS), isTruncated: true }
+}
+
 // Format date for display
 function formatLastChecked(date: Date): string {
   try {
@@ -56,9 +63,11 @@ export function GitHubReadmeDisplay({ readmeData, repositoryUrl, isLoading = fal
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="w-5 h-5" />
-            README
+          <CardTitle className="flex items-center gap-2" asChild>
+            <h2>
+              <FileText className="h-5 w-5" />
+              README
+            </h2>
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -75,9 +84,11 @@ export function GitHubReadmeDisplay({ readmeData, repositoryUrl, isLoading = fal
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="w-5 h-5" />
-            README
+          <CardTitle className="flex items-center gap-2" asChild>
+            <h2>
+              <FileText className="h-5 w-5" />
+              README
+            </h2>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -88,34 +99,46 @@ export function GitHubReadmeDisplay({ readmeData, repositoryUrl, isLoading = fal
   }
 
   const decodedContent = decodeReadmeContent(readmeData.content, readmeData.encoding)
+  const { content, isTruncated } = truncateReadme(decodedContent)
 
   return (
     <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="w-5 h-5" />
+      <CardHeader className="flex flex-col gap-1.5 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+        <CardTitle className="flex items-center gap-2 text-xl" asChild>
+          <h2>
+            <FileText className="size-5" aria-hidden />
             README
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="text-xs">
-              <Clock className="w-3 h-3 mr-1" />
-              {formatLastChecked(readmeData.lastChecked)}
-            </Badge>
-          </div>
-        </div>
+          </h2>
+        </CardTitle>
+        <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          <Clock className="size-3.5" aria-hidden />
+          Fetched {formatLastChecked(readmeData.lastChecked)}
+        </p>
       </CardHeader>
       <CardContent>
-        <div className="mb-4 p-3 bg-muted/50 rounded-md border border-muted">
-          <p className="text-xs text-muted-foreground lg:text-justify">
-            <span className="font-medium">Disclaimer:</span> This README was automatically included and may be out of
-            date. It is shown for information purposes for scientific research only and remains the property of the
-            repository owner.
+        <p className="text-muted-foreground mb-6 border-l-2 pl-3 text-xs leading-relaxed">
+          This README was copied automatically from the repository and may be out of date. It is shown for information
+          purposes for scientific research only and remains the property of the repository owner.
+        </p>
+        <div className="prose prose-sm dark:prose-invert prose-headings:scroll-mt-24 prose-img:inline-block [&_h5]:text-foreground [&_h6]:text-muted-foreground prose-pre:max-w-full max-w-none [&_a]:wrap-anywhere [&_h5]:mt-5 [&_h5]:mb-2 [&_h5]:font-semibold [&_h6]:mt-4 [&_h6]:mb-2 [&_h6]:font-semibold">
+          <Markdown repositoryUrl={repositoryUrl} headingOffset={2}>
+            {content}
+          </Markdown>
+        </div>
+        {isTruncated && (
+          <p className="text-muted-foreground mt-6 border-t pt-4 text-sm">
+            This README is too long to show in full.{" "}
+            <a
+              href={repositoryUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary font-medium underline-offset-4 hover:underline"
+            >
+              Read the rest on GitHub
+            </a>
+            .
           </p>
-        </div>
-        <div className="prose prose-sm max-w-none dark:prose-invert">
-          <Markdown repositoryUrl={repositoryUrl}>{decodedContent}</Markdown>
-        </div>
+        )}
       </CardContent>
     </Card>
   )

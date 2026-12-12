@@ -24,7 +24,7 @@ export default function ImportToChatButton({ serverName, serverUrl }: ImportToCh
 
   return (
     <Button variant="outline" size="sm" onClick={handleImportClick} className="w-full">
-      <MessageSquare className="w-4 h-4 mr-2" />
+      <MessageSquare className="mr-2 h-4 w-4" />
       Import to BioContextAI Chat
     </Button>
   )

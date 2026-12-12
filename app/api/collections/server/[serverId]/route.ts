@@ -1,4 +1,4 @@
-import { auth } from "@/auth"
+import { getOptionalAuth } from "@/lib/auth"
 import { getCollectionsForServer } from "@/lib/collections"
 import { prisma } from "@/lib/prisma"
 import { NextRequest, NextResponse } from "next/server"
@@ -24,17 +24,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: "Server not found" }, { status: 404 })
     }
 
-    const session = await auth()
+    const user = await getOptionalAuth(request)
 
-    // Get public collections and user's private collections if authenticated
-    const collections = await getCollectionsForServer(
-      serverId,
-      !!session?.user?.id, // includePrivate if user is authenticated
-      session?.user?.id,
-    )
+    const collections = await getCollectionsForServer(serverId, !!user, user?.id)
 
     return NextResponse.json({ collections })
   } catch (error) {
+    console.error("Error fetching collections for server:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }

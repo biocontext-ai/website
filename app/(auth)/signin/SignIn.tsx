@@ -1,5 +1,5 @@
 "use client"
-import { providerMap } from "@/auth.providers"
+import { providerMap, type AuthProviderInfo } from "@/auth.providers"
 import GitHub from "@/components/icons/github"
 import LinkedIn from "@/components/icons/linkedin"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -8,70 +8,96 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import { AuthError } from "next-auth"
-import { signIn } from "next-auth/react"
+import { authClient } from "@/lib/auth-client"
+import { UserIcon } from "lucide-react"
 import { useSearchParams } from "next/navigation"
 import { useState, useTransition } from "react"
+
+const ERROR_MESSAGES: Record<string, string> = {
+  user_blocked: "This account has been blocked. Please contact us if you think this is a mistake.",
+  accessdenied: "This account has been blocked. Please contact us if you think this is a mistake.",
+  account_not_linked:
+    "An account with this email address already exists. Please sign in with the provider you used before.",
+  oauthaccountnotlinked:
+    "An account with this email address already exists. Please sign in with the provider you used before.",
+  email_doesn_t_match: "The email address of this provider does not match your account.",
+  email_not_found: "The provider did not share an email address. Please make your email address available and retry.",
+  state_not_found: "Your sign-in attempt expired. Please try again.",
+  state_mismatch: "Your sign-in attempt expired. Please try again.",
+  please_restart_the_process: "Your sign-in attempt expired. Please try again.",
+  access_denied: "Sign-in was cancelled.",
+  invalid_email_or_password: "Invalid email or password.",
+}
+
+const DEFAULT_ERROR_MESSAGE = "Sign-in failed. Please try again."
+
+function describeError(code: string): string {
+  return ERROR_MESSAGES[code.toLowerCase()] ?? DEFAULT_ERROR_MESSAGE
+}
+
+function safeCallbackPath(value: string | null): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/"
+  return value
+}
+
+function ProviderIcon({ provider }: { provider: AuthProviderInfo }) {
+  if (provider.id === "github") return <GitHub className="size-4" />
+  if (provider.id === "linkedin") return <LinkedIn className="size-4" />
+  return null
+}
 
 const SignIn = (props: { isTestMode: boolean }) => {
   const searchParams = useSearchParams()
   const isTestMode = !!props.isTestMode
+  const callbackURL = safeCallbackPath(searchParams.get("callbackUrl"))
+  const errorCode = searchParams.get("error")
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
-  const signInAction = async (providerId: string, e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault() // Prevent default form submission behavior
-    if (isPending) return // Prevent multiple submissions while pending
+  const signInWithProvider = (provider: AuthProviderInfo["id"]) => {
+    if (isPending) return
     startTransition(async () => {
-      try {
-        setError(null) // Reset error state before sign-in
-        const formData = new FormData(e.currentTarget)
-        // If using credentials, append email and password
-        if (providerId === "credentials") {
-          const email = formData.get("email") as string
-          const password = formData.get("password") as string
-          if (!email || !password) {
-            setError("Email and password are required for credentials sign-in.")
-            return
-          }
-        }
-        await signIn(providerId, {
-          redirect: true,
-          redirectTo: searchParams.get("callbackUrl") || "/",
-          email: formData.get("email") as string,
-          password: formData.get("password") as string,
-        })
-      } catch (error) {
-        console.error("Sign-in error:", error)
-        if (error instanceof AuthError) {
-          setError(error.message)
-          return
-        }
-        setError("An unexpected error occurred. Please try again.")
-      }
+      setError(null)
+      const { error: signInError } = await authClient.signIn.social({
+        provider,
+        callbackURL,
+        errorCallbackURL: "/signin",
+      })
+      if (signInError) setError(signInError.message ?? DEFAULT_ERROR_MESSAGE)
     })
   }
 
+  const signInWithPassword = (formData: FormData) => {
+    if (isPending) return
+    const email = formData.get("email")
+    const password = formData.get("password")
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
+      setError("Email and password are required.")
+      return
+    }
+    startTransition(async () => {
+      setError(null)
+      const { error: signInError } = await authClient.signIn.email({ email, password })
+      if (signInError) {
+        setError(signInError.code ? describeError(signInError.code) : (signInError.message ?? DEFAULT_ERROR_MESSAGE))
+        return
+      }
+      window.location.assign(callbackURL)
+    })
+  }
+
+  const visibleError = error ?? (errorCode ? describeError(errorCode) : null)
+
   return (
-    <div className="flex pt-12 flex-col gap-6 max-w-md mx-auto">
+    <div className="mx-auto flex max-w-md flex-col gap-6 px-4 pt-12">
       <Card>
         <CardHeader className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-6 w-6 text-primary"
-            >
-              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
+          <div className="bg-primary/10 mx-auto mb-4 flex size-12 items-center justify-center rounded-full">
+            <UserIcon className="text-primary size-6" aria-hidden="true" />
           </div>
-          <CardTitle className="text-xl">Sign in to your account</CardTitle>
+          <CardTitle className="text-xl" asChild>
+            <h1>Sign in to your account</h1>
+          </CardTitle>
           <CardDescription className="text-center">
             Sign in to access chat, create collections, and contribute to the biomedical MCP community. If you
             don&apos;t have an account, one will be created for you automatically.
@@ -79,25 +105,15 @@ const SignIn = (props: { isTestMode: boolean }) => {
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-4">
-            {searchParams.get("error") && (
-              <Alert variant="destructive" className="bg-destructive/50">
-                <AlertTitle className="text-destructive-foreground">Error</AlertTitle>
-                <AlertDescription className="text-destructive-foreground">{searchParams.get("error")}</AlertDescription>
+            {visibleError && (
+              <Alert variant="destructive">
+                <AlertTitle>Error</AlertTitle>
+                <AlertDescription>{visibleError}</AlertDescription>
               </Alert>
             )}
             {isTestMode && (
               <>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    startTransition(() => {
-                      signInAction("credentials", e as React.FormEvent<HTMLFormElement> as any)
-                    })
-                  }}
-                  className="flex flex-col gap-4"
-                >
-                  <input type="hidden" name="redirect" value={1} />
-                  <input type="hidden" name="redirectTo" value="/" />
+                <form action={signInWithPassword} className="flex flex-col gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="email">Email</Label>
                     <Input
@@ -120,7 +136,7 @@ const SignIn = (props: { isTestMode: boolean }) => {
                       required
                     />
                   </div>
-                  <Button type="submit" className="w-full">
+                  <Button type="submit" className="w-full" disabled={isPending}>
                     Sign In with Test Credentials
                   </Button>
                 </form>
@@ -129,32 +145,27 @@ const SignIn = (props: { isTestMode: boolean }) => {
                     <Separator className="w-full" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
+                    <span className="bg-card text-muted-foreground px-2">Or continue with</span>
                   </div>
                 </div>
               </>
             )}
 
-            {Object.values(providerMap).filter((provider) => provider.id !== "credentials").length > 0 && (
-              <div className="flex flex-col gap-2">
-                {Object.values(providerMap)
-                  .filter((provider) => provider.id !== "credentials")
-                  .map((provider) => (
-                    <form key={provider.id} onSubmit={signInAction.bind(null, provider.id)}>
-                      <Button
-                        type="submit"
-                        variant="outline"
-                        className="w-full disabled:opacity-50"
-                        disabled={isPending}
-                      >
-                        {provider.name === "GitHub" && <GitHub className="w-4 h-4 mr-2" />}
-                        {provider.name === "LinkedIn" && <LinkedIn className="w-4 h-4 mr-2" />}
-                        Sign in with {provider.name}
-                      </Button>
-                    </form>
-                  ))}
-              </div>
-            )}
+            <div className="flex flex-col gap-2">
+              {providerMap.map((provider) => (
+                <Button
+                  key={provider.id}
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={isPending}
+                  onClick={() => signInWithProvider(provider.id)}
+                >
+                  <ProviderIcon provider={provider} />
+                  Sign in with {provider.name}
+                </Button>
+              ))}
+            </div>
           </div>
         </CardContent>
       </Card>

@@ -14,17 +14,19 @@ export const GET = createAuthHandler(async (request: NextRequest, user) => {
       include: {
         accounts: {
           select: {
-            provider: true,
-            providerAccountId: true,
-            type: true,
+            providerId: true,
+            accountId: true,
+            scope: true,
             createdAt: true,
             updatedAt: true,
           },
         },
         sessions: {
           select: {
-            sessionToken: true,
-            expires: true,
+            id: true,
+            expiresAt: true,
+            ipAddress: true,
+            userAgent: true,
             createdAt: true,
             updatedAt: true,
           },
@@ -71,7 +73,25 @@ export const GET = createAuthHandler(async (request: NextRequest, user) => {
             updatedAt: true,
           },
         },
-        chatRateLimit: true,
+        chatMessages: {
+          select: {
+            id: true,
+            modelName: true,
+            inputTokens: true,
+            totalTokens: true,
+            reasoningTokens: true,
+            cachedInputTokens: true,
+            createdAt: true,
+            toolsCalls: {
+              select: {
+                toolName: true,
+                mcpServerId: true,
+                createdAt: true,
+              },
+            },
+          },
+          orderBy: { createdAt: "asc" },
+        },
       },
     })
 
@@ -110,8 +130,8 @@ export const GET = createAuthHandler(async (request: NextRequest, user) => {
       reviews: userData.reviews,
       collections: userData.collections,
       blogPosts: userData.blogPosts,
-      chatRateLimit: userData.chatRateLimit,
       rateLimits: rateLimits,
+      chatMessages: userData.chatMessages,
     }
 
     const response = NextResponse.json(exportData, {

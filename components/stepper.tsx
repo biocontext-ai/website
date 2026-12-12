@@ -1,12 +1,11 @@
-import { Slot } from "@radix-ui/react-slot"
 import * as Stepperize from "@stepperize/react"
 import { type VariantProps, cva } from "class-variance-authority"
+import { Slot } from "radix-ui"
 import * as React from "react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-// Type definitions
 type AsChildProps<T extends React.ElementType> = React.ComponentProps<T> & {
   asChild?: boolean
 }
@@ -207,7 +206,7 @@ const defineStepper = <const Steps extends readonly Stepperize.Step[]>(...steps:
             {variant === "vertical" && (
               <div className="flex gap-4">
                 {!isLast && (
-                  <div className="flex justify-center ps-[calc(var(--spacing)_*_4.5_-_1px)]">
+                  <div className="flex justify-center ps-[calc(var(--spacing)*4.5-1px)]">
                     <StepperSeparator
                       orientation="vertical"
                       isLast={isLast}
@@ -225,7 +224,7 @@ const defineStepper = <const Steps extends readonly Stepperize.Step[]>(...steps:
       Title,
       Description,
       Panel: ({ children, asChild, ...props }) => {
-        const Comp = asChild ? Slot : "div"
+        const Comp = asChild ? Slot.Root : "div"
         const { tracking } = useStepperProvider()
 
         return (
@@ -241,7 +240,7 @@ const defineStepper = <const Steps extends readonly Stepperize.Step[]>(...steps:
         )
       },
       Controls: ({ children, className, asChild, ...props }) => {
-        const Comp = asChild ? Slot : "div"
+        const Comp = asChild ? Slot.Root : "div"
         return (
           <Comp date-component="stepper-controls" className={cn("flex justify-end gap-4", className)} {...props}>
             {children}
@@ -253,7 +252,7 @@ const defineStepper = <const Steps extends readonly Stepperize.Step[]>(...steps:
 }
 
 const Title = ({ children, className, asChild, ...props }: React.ComponentProps<"h4"> & { asChild?: boolean }) => {
-  const Comp = asChild ? Slot : "h4"
+  const Comp = asChild ? Slot.Root : "h4"
 
   return (
     <Comp date-component="stepper-step-title" className={cn("text-base font-medium", className)} {...props}>
@@ -263,12 +262,12 @@ const Title = ({ children, className, asChild, ...props }: React.ComponentProps<
 }
 
 const Description = ({ children, className, asChild, ...props }: React.ComponentProps<"p"> & { asChild?: boolean }) => {
-  const Comp = asChild ? Slot : "p"
+  const Comp = asChild ? Slot.Root : "p"
 
   return (
     <Comp
       date-component="stepper-step-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-muted-foreground text-sm", className)}
       {...props}
     >
       {children}
@@ -362,11 +361,7 @@ const classForNavigationList = cva("flex gap-2", {
 })
 
 const classForSeparator = cva(
-  [
-    "bg-muted",
-    "data-[state=completed]:bg-primary data-[disabled]:opacity-50",
-    "transition-all duration-300 ease-in-out",
-  ],
+  ["bg-muted", "data-[state=completed]:bg-primary data-disabled:opacity-50", "transition-all duration-300 ease-in-out"],
   {
     variants: {
       orientation: {

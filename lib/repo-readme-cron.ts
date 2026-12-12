@@ -20,6 +20,14 @@ export const MCP_SERVER_REPO_README_CRON_WHERE = {
   ],
 }
 
+const MAX_STORED_README_CHARS = 512 * 1024
+
+function capReadmeContent(content: string, encoding: string): string {
+  if (content.length <= MAX_STORED_README_CHARS) return content
+  const source = encoding === "base64" ? content.replace(/\s/g, "") : content
+  return source.slice(0, MAX_STORED_README_CHARS)
+}
+
 export function shouldUpdateReadme(lastChecked: Date | null): boolean {
   if (!lastChecked) return true
 
@@ -42,10 +50,12 @@ export async function persistFetchedReadme(
     return false
   }
 
+  const content = capReadmeContent(data.content, data.encoding)
+
   await prisma.gitHubReadme.upsert({
     where: { mcpServerId },
     update: {
-      content: data.content,
+      content,
       encoding: data.encoding,
       sha: data.sha,
       size: data.size,
@@ -53,7 +63,7 @@ export async function persistFetchedReadme(
     },
     create: {
       mcpServerId,
-      content: data.content,
+      content,
       encoding: data.encoding,
       sha: data.sha,
       size: data.size,

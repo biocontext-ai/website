@@ -80,11 +80,7 @@ test.describe("Navigation and Layout", () => {
       await mobileMenuButton.click()
       await page.waitForTimeout(300)
 
-      // Menu should expand (look for menu items)
-      const menuItems = page.locator("nav a, .menu-item").first()
-      if ((await menuItems.count()) > 0) {
-        await expect(menuItems).toBeVisible()
-      }
+      await expect(page.getByRole("dialog").getByRole("link", { name: "Registry" })).toBeVisible()
     }
   })
 })

@@ -4,26 +4,13 @@ import { z } from "zod"
 
 // Search query validation schema
 const userSearchSchema = z.object({
-  page: z
-    .string()
-    .optional()
-    .default("1")
-    .transform((val) => parseInt(val, 10))
-    .pipe(z.number().int().min(1).max(1000)),
-  pageSize: z
-    .string()
-    .optional()
-    .default("10")
-    .transform((val) => parseInt(val, 10))
-    .pipe(z.number().int().min(1).max(100)),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(10),
   search: z
     .string()
     .max(200, "Search query too long")
     .trim()
-    .transform((val) => {
-      return val.replace(/[<>{}[\]]/g, "")
-    })
-    .nullable()
+    .transform((val) => val.replace(/[<>{}[\]]/g, ""))
     .optional(),
 })
 
@@ -34,18 +21,16 @@ export const GET = createAuthHandler(
     try {
       const { searchParams } = new URL(request.url)
 
-      // Validate search parameters
-      const validatedParams = userSearchSchema.parse({
-        page: searchParams.get("page"),
-        pageSize: searchParams.get("pageSize"),
-        search: searchParams.get("search"),
+      const parsed = userSearchSchema.safeParse({
+        page: searchParams.get("page") ?? undefined,
+        pageSize: searchParams.get("pageSize") ?? undefined,
+        search: searchParams.get("search") ?? undefined,
       })
+      if (!parsed.success) {
+        return NextResponse.json({ error: "Invalid query parameters" }, { status: 400 })
+      }
 
-      const result = await getAllUsers(
-        validatedParams.page,
-        validatedParams.pageSize,
-        validatedParams.search ?? undefined,
-      )
+      const result = await getAllUsers(parsed.data.page, parsed.data.pageSize, parsed.data.search || undefined)
       return NextResponse.json(result)
     } catch (error) {
       console.error("Error fetching users:", error)

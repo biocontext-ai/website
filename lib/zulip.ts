@@ -3,6 +3,11 @@ import { logger } from "@/lib/monitoring"
 import "server-only"
 
 export async function sendStreamMessage(stream: string, topic: string, content: string) {
+  if (process.env.NODE_ENV !== "production") {
+    logger.info("Zulip posts are skipped outside production.")
+    return false
+  }
+
   try {
     if (!env.ZULIP_USERNAME || !env.ZULIP_API_KEY || !env.ZULIP_REALM) {
       logger.warn("Zulip credentials not configured, skipping post")
@@ -38,44 +43,6 @@ export async function sendStreamMessage(stream: string, topic: string, content: 
     return true
   } catch (error) {
     logger.error("Failed to send Zulip stream message", error instanceof Error ? error : new Error(String(error)))
-    return false
-  }
-}
-
-export async function sendDirectMessage(to: string | string[], content: string) {
-  try {
-    if (!env.ZULIP_USERNAME || !env.ZULIP_API_KEY || !env.ZULIP_REALM) {
-      logger.warn("Zulip credentials not configured, skipping post")
-      return false
-    }
-
-    const realmUrl = env.ZULIP_REALM.replace(/\/$/, "")
-    const apiUrl = `${realmUrl}/api/v1/messages`
-
-    const credentials = Buffer.from(`${env.ZULIP_USERNAME}:${env.ZULIP_API_KEY}`).toString("base64")
-
-    const response = await fetch(apiUrl, {
-      method: "POST",
-      headers: {
-        "Authorization": `Basic ${credentials}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        type: "private",
-        to: Array.isArray(to) ? to.join(",") : to,
-        content: content,
-      }).toString(),
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`HTTP ${response.status}: ${errorText}`)
-    }
-
-    logger.info("Successfully posted direct message to Zulip")
-    return true
-  } catch (error) {
-    logger.error("Failed to send Zulip direct message", error instanceof Error ? error : new Error(String(error)))
     return false
   }
 }

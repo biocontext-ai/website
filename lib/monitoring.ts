@@ -1,4 +1,6 @@
+import { getClientIp } from "@/lib/client-ip"
 import { prisma } from "@/lib/prisma"
+import "server-only"
 
 interface LogContext {
   userId?: string
@@ -117,14 +119,13 @@ class Logger {
 
 export const logger = new Logger()
 
-// Middleware to extract request context
 export function getRequestContext(request: Request): LogContext {
   const url = new URL(request.url)
   const requestHeaders = request.headers
   return {
     method: request.method,
     endpoint: url.pathname,
-    ip: requestHeaders.get("x-forwarded-for") || requestHeaders.get("x-real-ip") || "unknown",
+    ip: getClientIp(requestHeaders),
     userAgent: requestHeaders.get("user-agent") || "unknown",
     requestId: crypto.randomUUID(),
   }
@@ -176,13 +177,11 @@ export async function getHealthStatus(): Promise<HealthStatus> {
 
   // External API checks could be added here
   checks.github_api = !!process.env.GITHUB_TOKEN
-  checks.gemini_api = !!process.env.GEMINI_API_KEY
 
   const allHealthy = Object.values(checks).every(Boolean)
-  const someHealthy = Object.values(checks).some(Boolean)
 
   return {
-    status: allHealthy ? "healthy" : someHealthy ? "degraded" : "unhealthy",
+    status: !checks.database ? "unhealthy" : allHealthy ? "healthy" : "degraded",
     checks,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),

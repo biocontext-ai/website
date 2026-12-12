@@ -1,12 +1,18 @@
 import { createAuthHandler, getOptionalAuth } from "@/lib/auth"
-import { deleteBlogPost, getBlogPostById, updateBlogPost, type UpdateBlogPostData } from "@/lib/blog"
+import {
+  BLOG_POST_MAX_BODY_BYTES,
+  deleteBlogPost,
+  getBlogPostById,
+  updateBlogPost,
+  type UpdateBlogPostData,
+} from "@/lib/blog"
+import { revalidateBlog } from "@/lib/cache-tags"
 import { createErrorResponse, createSuccessResponse } from "@/lib/error-handling"
 import { logger } from "@/lib/monitoring"
-import { revalidateTag } from "next/cache"
-import { connection, NextRequest } from "next/server"
+import { readJson } from "@/lib/request-body"
+import { connection, NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 
-// Validation schema for blog post updates
 const updateBlogPostSchema = z.object({
   title: z.string().min(1, "Title is required").max(200, "Title must be 200 characters or less").optional(),
   excerpt: z.string().max(500, "Excerpt must be 500 characters or less").optional(),
@@ -17,7 +23,6 @@ const updateBlogPostSchema = z.object({
   keywords: z.array(z.string()).optional(),
 })
 
-// GET /api/blog/[id] - Get a single blog post
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   await connection()
   logger.apiRequest("GET", "/api/blog/[id]")
@@ -30,7 +35,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const blogPost = await getBlogPostById(urlParams.id, isAdmin)
 
     if (!blogPost) {
-      return createErrorResponse("Blog post not found")
+      return NextResponse.json({ error: "Blog post not found" }, { status: 404 })
     }
 
     logger.info("Retrieved blog post", { blogPostId: urlParams.id, isAdmin })
@@ -41,31 +46,26 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 }
 
-// PUT /api/blog/[id] - Update a blog post (Admin only)
 export const PUT = createAuthHandler(
   async (request: NextRequest, user, { params }: { params: Promise<{ id: string }> }) => {
     logger.apiRequest("PUT", "/api/blog/[id]")
 
     try {
-      // Check if blog post exists
       const urlParams = await params
       const existingPost = await getBlogPostById(urlParams.id, true)
       if (!existingPost) {
-        return createErrorResponse("Blog post not found")
+        return NextResponse.json({ error: "Blog post not found" }, { status: 404 })
       }
 
-      // Parse and validate request body
-      const body = await request.json()
-      const validatedData: UpdateBlogPostData = updateBlogPostSchema.parse(body)
+      const validatedData: UpdateBlogPostData = updateBlogPostSchema.parse(
+        await readJson(request, BLOG_POST_MAX_BODY_BYTES),
+      )
 
-      // Update blog post
       const updatedPost = await updateBlogPost(urlParams.id, validatedData)
 
       logger.info("Updated blog post", { userId: user.id, blogPostId: urlParams.id })
 
-      // Invalidate blog caches
-      revalidateTag("blog:list", "max")
-      revalidateTag("blog:post", "max")
+      revalidateBlog({ immediate: true })
 
       return createSuccessResponse({
         message: "Blog post updated successfully",
@@ -79,29 +79,24 @@ export const PUT = createAuthHandler(
     }
   },
   true,
-) // requireAdminAccess = true
+)
 
-// DELETE /api/blog/[id] - Delete a blog post (Admin only)
 export const DELETE = createAuthHandler(
   async (request: NextRequest, user, { params }: { params: Promise<{ id: string }> }) => {
     logger.apiRequest("DELETE", "/api/blog/[id]")
 
     try {
-      // Check if blog post exists
       const urlParams = await params
       const existingPost = await getBlogPostById(urlParams.id, true)
       if (!existingPost) {
-        return createErrorResponse("Blog post not found")
+        return NextResponse.json({ error: "Blog post not found" }, { status: 404 })
       }
 
-      // Delete blog post
       await deleteBlogPost(urlParams.id)
 
       logger.info("Deleted blog post", { userId: user.id, blogPostId: urlParams.id })
 
-      // Invalidate blog caches
-      revalidateTag("blog:list", "max")
-      revalidateTag("blog:post", "max")
+      revalidateBlog({ immediate: true })
 
       return createSuccessResponse({
         message: "Blog post deleted successfully",
@@ -114,4 +109,4 @@ export const DELETE = createAuthHandler(
     }
   },
   true,
-) // requireAdminAccess = true
+)

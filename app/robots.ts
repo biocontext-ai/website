@@ -6,27 +6,9 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
-        userAgent: ["AhrefsBot", "Bingbot", "DuckDuckBot", "Googlebot"],
-        allow: "/",
-        disallow: ["/api/", "/admin/", "/auth/", "/_next/", "/private/"],
-      },
-      {
         userAgent: "*",
-        disallow: "/",
-      },
-      // Block AI bots
-      {
-        userAgent: [
-          "Amazonbot",
-          "Applebot-Extended",
-          "Bytespider",
-          "CCBot",
-          "ClaudeBot",
-          "Google-Extended",
-          "GPTBot",
-          "meta-externalagent",
-        ],
-        disallow: "/",
+        allow: ["/", "/llms.txt", "/llms-full.txt", "/api/v0.1/", "/api/v1/"],
+        disallow: ["/api/", "/admin/", "/auth/", "/settings", "/signin", "/chat/demo", "/blog/create", "/blog/edit/"],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
